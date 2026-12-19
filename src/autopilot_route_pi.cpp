@@ -501,8 +501,26 @@ void autopilot_route_pi::ShowConsoleCanvas()
             FloatingPosition(pos).
             Gripper(false);
 #ifdef __OCPN__ANDROID__
-        // Floating AUI frames are unreliable on Android (wxQt): dock instead
-        p.Right().Floatable(false);
+        // Android: float it, not dockable, like OpenCPN's dashboard_pi.
+        // Docking does not work there: the console is a child of the chart
+        // canvas, so a docked pane lands at the canvas' top-left corner,
+        // on top of the toolbar. Place it at the top-right of the canvas
+        // (the toolbar is on the left), ignoring any saved position.
+        {
+            wxWindow *canvas = GetOCPNCanvasWindow();
+            int margin = wxMax(4, m_ConsoleCanvas->GetCharHeight() / 2);
+            if (canvas) {
+                wxPoint cpos = canvas->GetScreenPosition();
+                wxSize csz = canvas->GetSize();
+                pos.x = wxMax(cpos.x, cpos.x + csz.x - sz.x - margin);
+                pos.y = cpos.y + margin;
+            } else {
+                pos.x = wxMax(0, ds.x - sz.x - margin);
+                pos.y = margin;
+            }
+            p.FloatingPosition(pos);
+        }
+        p.Float().Dockable(false);
 #else
         p.Float();
 #endif
