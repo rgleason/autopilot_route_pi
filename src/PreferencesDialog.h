@@ -24,15 +24,13 @@
  ***************************************************************************
  */
 
+#include <functional>
+#include <vector>
+
 #include "autopilot_route_pi.h"
 #include "AutopilotRouteUI.h"
 
-// Android (wxQt) top-level windows have no native frame: no title bar to drag
-// and no close box. Draw our own there. Define APR_CUSTOM_TITLEBAR on other
-// platforms only to test it.
-#if defined(__OCPN__ANDROID__) && !defined(APR_CUSTOM_TITLEBAR)
-#define APR_CUSTOM_TITLEBAR
-#endif
+#include "android_dialog.h"    // OWN_TITLE_ROW
 
 class PreferencesDialog : public PreferencesDialogBase
 {
@@ -47,21 +45,24 @@ private:
     void OnCancel( wxCommandEvent& event );
     void OnOk( wxCommandEvent& event );
 
-    void FitToScreen();
     void LoadPreferences();
     void CloseDialog();
 
-#ifdef APR_CUSTOM_TITLEBAR
-    void AddTitleBar();
-    void OnTitleLeftDown( wxMouseEvent& event );
-    void OnTitleLeftUp( wxMouseEvent& event );
-    void OnTitleMotion( wxMouseEvent& event );
-    void OnTitleCaptureLost( wxMouseCaptureLostEvent& event );
-    void OnCloseButton( wxCommandEvent& event );
+#ifdef OWN_TITLE_ROW
+    // Android: a layout for a finger. The generated controls are hidden, but
+    // still hold the values, so that loading and saving is the same.
+    void BuildTouchLayout();
+    void ShowRowsOfMode();
 
-    wxPanel *m_titleBar = nullptr;
-    wxPoint m_dragOffset;   // pointer position relative to the dialog origin
-    bool m_dragging = false;
+    android_dialog::ScrolledPage *m_page = nullptr;
+    std::vector<std::function<void()>> m_toTouch, m_fromTouch;
+    wxChoice *m_touchMode = nullptr, *m_touchBearing = nullptr;
+    // Rows for one mode only, and the sizer they are in
+    wxSizer *m_modeRows = nullptr;
+    wxSizer *m_rowXTE = nullptr, *m_rowBearing = nullptr, *m_rowDistance = nullptr;
+    wxSizer *m_rowAngle = nullptr, *m_rowTime = nullptr;
+#else
+    void FitToScreen();
 #endif
 
     autopilot_route_pi &m_pi;

@@ -193,12 +193,6 @@ int Luma(const wxColour& c) {
   return (299 * c.Red() + 587 * c.Green() + 114 * c.Blue()) / 1000;
 }
 
-wxColour Mix(const wxColour& a, const wxColour& b, double part) {
-  return wxColour((unsigned char)wxRound(a.Red() + (b.Red() - a.Red()) * part),
-                  (unsigned char)wxRound(a.Green() + (b.Green() - a.Green()) * part),
-                  (unsigned char)wxRound(a.Blue() + (b.Blue() - a.Blue()) * part));
-}
-
 // How well one colour can be read on the other: 1 (not) to 21, as in the web
 // accessibility guidelines, which ask for 4.5
 double Contrast(const wxColour& a, const wxColour& b) {
@@ -240,6 +234,12 @@ bool IsFrame(wxWindow* window) {
 }
 
 }  // namespace
+
+wxColour Mix(const wxColour& a, const wxColour& b, double part) {
+  return wxColour((unsigned char)wxRound(a.Red() + (b.Red() - a.Red()) * part),
+                  (unsigned char)wxRound(a.Green() + (b.Green() - a.Green()) * part),
+                  (unsigned char)wxRound(a.Blue() + (b.Blue() - a.Blue()) * part));
+}
 
 Colours OpenCPNColours() {
   Colours c;
@@ -407,12 +407,25 @@ TitleRow* AddTitleRow(wxDialog* dialog, std::function<void()> changed) {
   outer->Add(row, 0, wxEXPAND);
   outer->Add(contents, 1, wxEXPAND);
 
-  // OK and Cancel share a low line with the resize corner
-  bottom->AddStretchSpacer(1);
+  // The buttons share a low line with the resize corner: OK and Cancel at the
+  // right, others at the left
   const size_t count = contents->GetItemCount();
   wxSizerItem* last = count ? contents->GetItem(count - 1) : NULL;
   wxSizer* buttons =
       last ? wxDynamicCast(last->GetSizer(), wxStdDialogButtonSizer) : NULL;
+  if (buttons) {
+    std::vector<wxWindow*> others;
+    for (wxSizerItem* item : buttons->GetChildren()) {
+      wxWindow* button = item->GetWindow();
+      if (button && button->GetId() != wxID_OK && button->GetId() != wxID_CANCEL)
+        others.push_back(button);
+    }
+    for (wxWindow* button : others) {
+      buttons->Detach(button);
+      bottom->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxALL, 2);
+    }
+  }
+  bottom->AddStretchSpacer(1);
   if (buttons) {
     // Without their own sizer, which can give them less room than they need
     for (int id : {wxID_OK, wxID_CANCEL}) {
@@ -499,6 +512,21 @@ void OnTap(wxWindow* window, std::function<void()> tapped) {
     tapped();
   };
   new FingerDrag(window, handler);
+}
+
+void OnPress(wxWindow* window, std::function<void()> down,
+             std::function<void()> up) {
+  DragHandler handler;
+  handler.start = down;
+  handler.drag = [](const wxPoint&) {};
+  handler.end = up;
+  IgnorePan(window);
+  new FingerDrag(window, handler);
+}
+
+TouchControl::TouchControl(wxWindow* parent) : wxPanel(parent, wxID_ANY) {
+  SetBackgroundStyle(wxBG_STYLE_CUSTOM);
+  Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent&) {});
 }
 
 void RepaintNow(wxWindow* window) {
@@ -776,6 +804,7 @@ void SetTouchSizes(wxWindow* window) {
   const int h = LineHeight();
   for (wxWindow* child : window->GetChildren()) {
     if (IsFrame(child) || child->IsTopLevel()) continue;
+    if (dynamic_cast<TouchControl*>(child)) continue;
     wxSize size = wxDefaultSize;
     if (wxDynamicCast(child, wxBitmapButton)) {
       size = child->GetBestSize();
@@ -827,6 +856,7 @@ void SetTouchSizes(wxWindow* window) {
 // Labels can be dragged to scroll the page, as well as the space around them
 void DragLabels(ScrolledPage* page, wxWindow* window) {
   for (wxWindow* child : window->GetChildren()) {
+    if (dynamic_cast<TouchControl*>(child)) continue;
     if (wxDynamicCast(child, wxStaticText) || wxDynamicCast(child, wxStaticBox) ||
         wxDynamicCast(child, wxPanel))
       page->DragToScroll(child);

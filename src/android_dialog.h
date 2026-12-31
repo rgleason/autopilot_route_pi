@@ -86,6 +86,17 @@ int DialogFontSize();
 // not the header bar, which stays easy to tap.
 void SetTextSize(wxWindow* window, int points);
 
+// Calls these when a finger, or the mouse, is put on the window and is lifted
+void OnPress(wxWindow* window, std::function<void()> down,
+             std::function<void()> up);
+
+// A control that the plugin draws itself. It sets its own size and handles the
+// finger itself, so it does not scroll the page around it.
+class TouchControl : public wxPanel {
+public:
+  TouchControl(wxWindow* parent);
+};
+
 // A page that scrolls when its contents do not fit: with the bars, or by
 // dragging the contents. With bars of its own, as those of Android's wxWidgets
 // do not react to a finger and stay visible when they are not needed.
@@ -169,6 +180,9 @@ struct Colours {
   wxColour text;
 };
 Colours OpenCPNColours();
+
+// A colour between two others: 0 gives a, 1 gives b
+wxColour Mix(const wxColour& a, const wxColour& b, double part);
 
 // For a dialog without colours of its own: OpenCPN's colours, and check
 // boxes, radio buttons, scroll bars, number boxes and buttons that are scaled

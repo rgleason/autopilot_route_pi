@@ -28,6 +28,8 @@
 
 #include <vector>
 
+#include "touch_number.h"
+
 static void ApplyFontRecursive(wxWindow *win, const wxFont &font)
 {
     win->SetFont(font);
@@ -50,16 +52,26 @@ PreferencesDialog::PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi)
     while (m_cbActiveRouteItems1->GetCount() > routeItems[1].size())
         m_cbActiveRouteItems1->Delete(m_cbActiveRouteItems1->GetCount() - 1);
 
+#ifdef OWN_TITLE_ROW
+    BuildTouchLayout();
+#else
+    // Information below OK and Cancel
+    if (wxFlexGridSizer *buttons =
+            wxDynamicCast(m_button4->GetContainingSizer(), wxFlexGridSizer)) {
+        buttons->Detach(m_button4);
+        buttons->RemoveGrowableCol(1);
+        buttons->SetCols(1);
+        buttons->AddGrowableCol(0);
+        buttons->Add(m_button4, 0, wxALL | wxALIGN_RIGHT, 5);
+    }
+
     // Use OpenCPN's (dpi / Android scaled) dialog font for every control
     wxFont *pFont = OCPNGetFont(_T("Dialog"), 0);
     if (pFont && pFont->IsOk())
         ApplyFontRecursive(this, *pFont);
 
-#ifdef APR_CUSTOM_TITLEBAR
-    AddTitleBar();
-#endif
-
     FitToScreen();
+#endif
 }
 
 // Same result as the Cancel button: discard changes and close
@@ -71,103 +83,170 @@ void PreferencesDialog::CloseDialog()
         Hide();
 }
 
-#ifdef APR_CUSTOM_TITLEBAR
-// A title strip across the top of the dialog: drag it to move the dialog,
-// tap the X at its right end to close it.
-void PreferencesDialog::AddTitleBar()
+#ifdef OWN_TITLE_ROW
+void PreferencesDialog::BuildTouchLayout()
 {
-    wxSizer *content = GetSizer();
-    if (!content)
-        return;
+    using namespace android_dialog;
+    const int gap = wxMax(2, LineHeight() / 3);
 
-    // Light bar, dark text: wxQt may ignore a static text's foreground colour
-    // and draw it with the (dark) default, so a dark bar is unreadable.
-    const wxColour barBg(205, 205, 205), barFg(*wxBLACK);
-    int pad = wxMax(4, GetCharHeight() / 3);
+    m_page = new ScrolledPage(this);
+    wxPanel *in = m_page->Contents();
 
-    m_titleBar = new wxPanel(this, wxID_ANY);
-    m_titleBar->SetBackgroundColour(barBg);
-
-    wxStaticText *title = new wxStaticText(m_titleBar, wxID_ANY, GetTitle());
-    title->SetForegroundColour(barFg);
-    wxFont tf = GetFont();
-    tf.SetWeight(wxFONTWEIGHT_BOLD);
-    title->SetFont(tf);
-
-    // Big enough to hit with a finger: at least ~2 text lines square
-    int btn = GetCharHeight() * 2;
-    wxButton *close = new wxButton(m_titleBar, wxID_ANY, wxS("X"),
-                                   wxDefaultPosition, wxSize(btn, btn),
-                                   wxBU_EXACTFIT | wxBORDER_NONE);
-    close->SetFont(tf);
-    close->SetToolTip(_("Close"));
-    close->Bind(wxEVT_BUTTON, &PreferencesDialog::OnCloseButton, this);
-
-    wxBoxSizer *bar = new wxBoxSizer(wxHORIZONTAL);
-    bar->Add(title, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, pad * 2);
-    bar->Add(close, 0, wxALIGN_CENTER_VERTICAL | wxALL, pad);
-    m_titleBar->SetSizer(bar);
-
-    // Dragging works from the bar and from the title text
-    wxWindow *handles[2] = { m_titleBar, title };
-    for (wxWindow *w : handles) {
-        w->Bind(wxEVT_LEFT_DOWN, &PreferencesDialog::OnTitleLeftDown, this);
-        w->Bind(wxEVT_LEFT_UP, &PreferencesDialog::OnTitleLeftUp, this);
-        w->Bind(wxEVT_MOTION, &PreferencesDialog::OnTitleMotion, this);
-        w->Bind(wxEVT_MOUSE_CAPTURE_LOST, &PreferencesDialog::OnTitleCaptureLost, this);
+    // One group below the other, in two columns if the screen is wide enough
+    const bool wide = UsableScreen().width >= 46 * LineHeight();
+    wxBoxSizer *columns = new wxBoxSizer(wide ? wxHORIZONTAL : wxVERTICAL);
+    wxBoxSizer *column[2];
+    for (wxBoxSizer *&c : column) {
+        c = new wxBoxSizer(wxVERTICAL);
+        columns->Add(c, wide ? 1 : 0, wxEXPAND | wxALL, gap);
     }
+    in->SetSizer(columns);
 
-    // Put the bar above the generated content
-    SetSizer(nullptr, false);   // detach without deleting the generated sizer
-    wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
-    top->Add(m_titleBar, 0, wxEXPAND);
-    top->Add(content, 1, wxEXPAND);
-    SetSizer(top);
+    auto text = [in](const wxString &label) {
+        return new wxStaticText(in, wxID_ANY, label);
+    };
+    auto group = [&](wxSizer *to, const wxString &title) {
+        wxStaticText *heading = text(title);
+        heading->SetFont(heading->GetFont().Bold());
+        to->Add(heading, 0, wxTOP | wxBOTTOM, gap);
+    };
+    auto row = [&](wxSizer *to, const wxString &label, wxWindow *control,
+                   const wxString &unit) {
+        wxBoxSizer *r = new wxBoxSizer(wxHORIZONTAL);
+        if (!label.IsEmpty())
+            r->Add(text(label), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
+        r->Add(control, 0, wxALIGN_CENTER_VERTICAL);
+        if (!unit.IsEmpty())
+            r->Add(text(unit), 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
+        to->Add(r, 0, wxBOTTOM, gap);
+        return r;
+    };
+    auto number = [&](wxSpinCtrl *from) {
+        TouchNumber *n = new TouchNumber(in, from->GetValue(), from->GetMin(), from->GetMax());
+        m_toTouch.push_back([n, from]() { n->SetValue(from->GetValue()); });
+        m_fromTouch.push_back([n, from]() { from->SetValue(n->GetValue()); });
+        return n;
+    };
+    auto check = [&](wxSizer *to, wxCheckBox *from) {
+        wxString label = from->GetLabel();
+        label.Replace("\n", " ");
+        wxCheckBox *box = new wxCheckBox(in, wxID_ANY, label);
+        m_toTouch.push_back([box, from]() { box->SetValue(from->GetValue()); });
+        m_fromTouch.push_back([box, from]() { from->SetValue(box->GetValue()); });
+        to->Add(box, 0, wxBOTTOM, gap);
+    };
+    auto checks = [&](wxSizer *to, wxCheckListBox *from) {
+        for (unsigned int i = 0; i < from->GetCount(); i++) {
+            wxCheckBox *box = new wxCheckBox(in, wxID_ANY, from->GetString(i));
+            m_toTouch.push_back([box, from, i]() { box->SetValue(from->IsChecked(i)); });
+            m_fromTouch.push_back([box, from, i]() { from->Check(i, box->GetValue()); });
+            to->Add(box, 0, wxBOTTOM | wxRIGHT, gap);
+        }
+    };
+    auto choice = [&](wxChoice *from) {
+        wxChoice *c = new wxChoice(in, wxID_ANY);
+        for (unsigned int i = 0; i < from->GetCount(); i++)
+            c->Append(from->GetString(i));
+        m_toTouch.push_back([c, from]() { c->SetSelection(from->GetSelection()); });
+        m_fromTouch.push_back([c, from]() { from->SetSelection(c->GetSelection()); });
+        return c;
+    };
+    auto pages = [&](wxChoicebook *from) {
+        wxChoice *c = new wxChoice(in, wxID_ANY);
+        for (size_t i = 0; i < from->GetPageCount(); i++)
+            c->Append(from->GetPageText(i));
+        m_toTouch.push_back([c, from]() { c->SetSelection(from->GetSelection()); });
+        m_fromTouch.push_back([c, from]() { from->SetSelection(c->GetSelection()); });
+        c->Bind(wxEVT_CHOICE, [this](wxCommandEvent &) { ShowRowsOfMode(); });
+        return c;
+    };
+
+    wxSizer *to = column[0];
+    group(to, _("Mode"));
+    m_modeRows = to;
+    m_touchMode = pages(m_cbMode);
+    row(to, "", m_touchMode, "");
+    TouchNumber *xte = new TouchNumber(in, 0, (int)m_sXTEP->GetMin(), (int)m_sXTEP->GetMax());
+    m_toTouch.push_back([this, xte]() { xte->SetValue(wxRound(m_sXTEP->GetValue())); });
+    m_fromTouch.push_back([this, xte]() { m_sXTEP->SetValue(xte->GetValue()); });
+    m_rowXTE = row(to, _("XTE Multiplier"), xte, _("%"));
+    m_touchBearing = pages(m_cbRoutePositionBearingMode);
+    m_rowBearing = row(to, "", m_touchBearing, "");
+    m_rowDistance = row(to, "", number(m_sRoutePositionBearingDistance), _("Meters"));
+    m_rowAngle = row(to, _("Max Error Angle"), number(m_sRoutePositionBearingMaxAngle), "");
+    m_rowTime = row(to, "", number(m_sRoutePositionBearingTime), _("Seconds"));
+
+    group(to, _("NMEA Sentences"));
+    row(to, "", choice(m_cRate), _("hz"));
+    check(to, m_cbMagnetic);
+    wxFlexGridSizer *sentences = new wxFlexGridSizer(2, 0, 2 * gap);
+    checks(sentences, m_cbNMEASentences);
+    to->Add(sentences);
+
+    to = column[1];
+    group(to, _("Options"));
+    check(to, m_cbConfirmBearingChange);
+    check(to, m_cbInterceptRoute);
+    row(to, "", choice(m_cComputation), "");
+
+    group(to, _("Active Route Windows"));
+    wxBoxSizer *lists = new wxBoxSizer(wxHORIZONTAL);
+    wxCheckListBox *items[2] = { m_cbActiveRouteItems0, m_cbActiveRouteItems1 };
+    for (wxCheckListBox *list : items) {
+        wxBoxSizer *l = new wxBoxSizer(wxVERTICAL);
+        checks(l, list);
+        lists->Add(l, 0, wxRIGHT, 2 * gap);
+    }
+    to->Add(lists);
+
+    // "GUID" and "Generate" of the desktop's dialog have no function
+    group(to, _("Boundary"));
+    wxTextCtrl *guid = new wxTextCtrl(in, wxID_ANY);
+    m_toTouch.push_back([this, guid]() { guid->ChangeValue(m_tBoundary->GetValue()); });
+    m_fromTouch.push_back([this, guid]() { m_tBoundary->SetValue(guid->GetValue()); });
+    row(to, _("GUID"), guid, "");
+    row(to, _("Width"), number(m_sBoundaryWidth), _("M"));
+
+    // OK and Cancel, and Information below them, on the line of the resize corner
+    m_sdbSizer1->Detach(m_sdbSizer1OK);
+    m_sdbSizer1->Detach(m_sdbSizer1Cancel);
+    m_button4->GetContainingSizer()->Detach(m_button4);
+    wxBoxSizer *buttons = new wxBoxSizer(wxHORIZONTAL);
+    buttons->AddStretchSpacer(1);
+    buttons->Add(m_sdbSizer1OK, 0, wxALL, gap);
+    buttons->Add(m_sdbSizer1Cancel, 0, wxALL, gap);
+    wxStdDialogButtonSizer *last = new wxStdDialogButtonSizer();
+    last->Add(m_button4);
+
+    wxSizer *generated = GetSizer();
+    SetSizer(NULL, false);
+    wxBoxSizer *outer = new wxBoxSizer(wxVERTICAL);
+    outer->Add(generated);
+    outer->Hide(generated, true);
+    outer->Add(m_page, 1, wxEXPAND);
+    outer->Add(buttons, 0, wxEXPAND);
+    outer->Add(last, 0, wxEXPAND);
+    SetSizer(outer);
+    // With all rows shown, so that there is room for those of every mode
+    SetUpDialog(this, std::vector<ScrolledPage *>(1, m_page));
 }
 
-void PreferencesDialog::OnCloseButton( wxCommandEvent& )
+void PreferencesDialog::ShowRowsOfMode()
 {
-    CloseDialog();
+    const int mode = m_touchMode->GetSelection();
+    const bool time = m_touchBearing->GetSelection() ==
+                      autopilot_route_pi::preferences::TIME;
+    // The pages of the desktop's dialog, in their order
+    m_modeRows->Show(m_rowXTE, mode == 0, true);
+    m_modeRows->Show(m_rowBearing, mode == 2, true);
+    m_modeRows->Show(m_rowDistance, mode == 2 && !time, true);
+    m_modeRows->Show(m_rowAngle, mode == 2 && !time, true);
+    m_modeRows->Show(m_rowTime, mode == 2 && time, true);
+    m_page->FitContents();
+    m_page->Contents()->Layout();
+    m_page->Contents()->Refresh();
 }
-
-void PreferencesDialog::OnTitleLeftDown( wxMouseEvent& event )
-{
-    wxWindow *w = static_cast<wxWindow*>(event.GetEventObject());
-    wxPoint screen = w->ClientToScreen(event.GetPosition());
-    m_dragOffset = screen - GetPosition();
-    m_dragging = true;
-    if (!w->HasCapture())
-        w->CaptureMouse();
-}
-
-void PreferencesDialog::OnTitleMotion( wxMouseEvent& event )
-{
-    if (!m_dragging || !event.LeftIsDown())
-        return;
-    wxWindow *w = static_cast<wxWindow*>(event.GetEventObject());
-    wxPoint pos = w->ClientToScreen(event.GetPosition()) - m_dragOffset;
-
-    // keep the title bar reachable: never past the screen edges
-    wxSize ds = wxGetDisplaySize(), sz = GetSize();
-    int barh = m_titleBar ? m_titleBar->GetSize().y : 40;
-    pos.x = wxMax(-sz.x + barh * 2, wxMin(pos.x, ds.x - barh * 2));
-    pos.y = wxMax(0, wxMin(pos.y, ds.y - barh));
-    Move(pos);
-}
-
-void PreferencesDialog::OnTitleLeftUp( wxMouseEvent& event )
-{
-    m_dragging = false;
-    wxWindow *w = static_cast<wxWindow*>(event.GetEventObject());
-    if (w->HasCapture())
-        w->ReleaseMouse();
-}
-
-void PreferencesDialog::OnTitleCaptureLost( wxMouseCaptureLostEvent& )
-{
-    m_dragging = false;
-}
-#endif // APR_CUSTOM_TITLEBAR
+#else
 
 // The generated layout is sized for a desktop screen. Re-fit it with the
 // current font, then make sure it is never larger than the display
@@ -190,12 +269,9 @@ void PreferencesDialog::FitToScreen()
         SetSize(sz);
         Layout();
     }
-#ifdef __OCPN__ANDROID__
-    Move(wxMax(0, (ds.x - sz.x) / 2), wxMax(0, (ds.y - sz.y) / 2));
-#else
     Centre(wxBOTH);
-#endif
 }
+#endif // OWN_TITLE_ROW
 
 bool PreferencesDialog::Show( bool show )
 {
@@ -258,7 +334,13 @@ void PreferencesDialog::LoadPreferences()
             if(p.nmea_sentences.find(m_cbNMEASentences->GetString(i)) != p.nmea_sentences.end())
                 m_cbNMEASentences->Check(i, p.nmea_sentences[m_cbNMEASentences->GetString(i)]);
     }
+#ifdef OWN_TITLE_ROW
+    for (auto &show : m_toTouch)
+        show();
+    ShowRowsOfMode();
+#else
     FitToScreen();
+#endif
 }
 
 
@@ -278,6 +360,10 @@ void PreferencesDialog::OnCancel( wxCommandEvent& event )
 
 void PreferencesDialog::OnOk( wxCommandEvent& event )
 {
+#ifdef OWN_TITLE_ROW
+    for (auto &take : m_fromTouch)
+        take();
+#endif
     autopilot_route_pi::preferences &p = m_pi.prefs;
 
     // Mode

@@ -82,9 +82,10 @@ DECLARE_EVENT_TABLE()
 class AnnunText : public wxWindow
 {
 public:
-      // sample: the longest value to expect, for the width
+      // sample: a usual value, which decides the least width. longest: the
+      // longest one to expect, which is drawn smaller if there is no room.
       AnnunText(wxWindow *parent, wxWindowID id, const wxString& LegendElement, const wxString& ValueElement,
-                const wxString& label, const wxString& sample);
+                const wxString& label, const wxString& sample, const wxString& longest);
 
       ~AnnunText();
 
@@ -107,7 +108,7 @@ private:
 
       wxSize      m_twoLines, m_oneLine;
       bool        m_bOneLine;
-      wxString    m_sample;
+      wxString    m_sample, m_longest;
       wxColour    m_ink;
 
       wxBrush     m_backBrush;
@@ -232,8 +233,7 @@ private:
       bool               m_bOneLine;      // values beside the labels
       bool               m_bActive;
       std::vector<Row>   m_rows;
-      wxPanel           *m_band;          // between the rows and the roadway
-      ConsoleButton     *m_pageButton, *m_roadButton, *m_menuButton;
+      ConsoleButton     *m_menuButton;    // NULL if the header bar has it
       wxTimer            m_settle;        // the user has stopped resizing
 DECLARE_EVENT_TABLE()
 };

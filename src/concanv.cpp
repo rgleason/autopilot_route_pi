@@ -72,7 +72,9 @@ double APR_GetUIScale()
 enum eMenuItems {
     ID_DEACTIVATE,
     ID_PREFERENCES,
-    ID_UNDOCK
+    ID_UNDOCK,
+    ID_PAGE,
+    ID_ROADWAY
 } menuItems;
 
 // Text on the black console: white by day, and dimmed as OpenCPN's charts are
@@ -95,6 +97,8 @@ BEGIN_EVENT_TABLE(ConsoleCanvas, wxWindow)
     EVT_MENU(ID_DEACTIVATE, ConsoleCanvas::OnContextMenuSelection)
     EVT_MENU(ID_PREFERENCES, ConsoleCanvas::OnContextMenuSelection)
     EVT_MENU(ID_UNDOCK, ConsoleCanvas::OnContextMenuSelection)
+    EVT_MENU(ID_PAGE, ConsoleCanvas::OnContextMenuSelection)
+    EVT_MENU(ID_ROADWAY, ConsoleCanvas::OnContextMenuSelection)
     
 END_EVENT_TABLE()
 
@@ -132,39 +136,22 @@ ConsoleCanvas::ConsoleCanvas( wxWindow *frame, autopilot_route_pi &pi )
 #endif
 
     // In the order they are shown in. The keys are those in the configuration.
-    struct { const char *key; AnnunText *&window; wxString label; const char *sample; } rows[] = {
-        { "XTE", pXTE, _("XTE") + " R", "99.99" },
-        { "BRG", pBRG, _("BRG"), "359" },
-        { "RNG", pRNG, _("RNG"), "99.99/99.99" },
-        { "Route RNG", pTRNG, _("Route RNG"), "9999.9" },
-        { "VMG", pVMG, _("VMG"), "99.99" },
-        { "Route ETA", pETA, _("Route ETA"), "Dec 30 00:00" },
-        { "Route TTG", pTTTG, _("Route TTG"), "00d 00:00" },
-        { "TTG", pTTG, _("TTG"), "000:00:00" },
+    struct { const char *key; AnnunText *&window; wxString label; const char *sample, *longest; } rows[] = {
+        { "XTE", pXTE, _("XTE") + " R", "99.99", "999.99" },
+        { "BRG", pBRG, _("BRG"), "359", "359" },
+        { "RNG", pRNG, _("RNG"), "99.99", "99.99/99.99" },
+        { "Route RNG", pTRNG, _("Route RNG"), "999.9", "9999.9" },
+        { "VMG", pVMG, _("VMG"), "99.99", "99.99" },
+        { "Route ETA", pETA, _("Route ETA"), "00:00", "Dec 30 00:00" },
+        { "Route TTG", pTTTG, _("Route TTG"), "00:00:00", "00d 00:00" },
+        { "TTG", pTTG, _("TTG"), "00:00:00", "000:00:00" },
     };
     for( auto &row : rows ) {
         row.window = new AnnunText( this, wxID_ANY, wxS("Console Legend"), wxS("Console Value"),
-                                    row.label, row.sample );
+                                    row.label, row.sample, row.longest );
         m_pitemBoxSizerLeg->Add( row.window, 1, wxEXPAND | wxALL, 2 );
         m_rows.push_back( { row.key, row.window } );
     }
-
-    // The band between the two sections
-    m_band = new wxPanel( this );
-    m_band->SetBackgroundColour( *wxBLACK );
-    m_pageButton = new ConsoleButton( m_band, _("Route"), [this]() { TogglePage(); } );
-    m_roadButton = new ConsoleButton( m_band, _("Roadway Off"), [this]() { ToggleRoadway(); } );
-    wxBoxSizer *band = new wxBoxSizer( wxHORIZONTAL );
-    band->Add( m_pageButton, 0, wxRIGHT, 4 );
-    band->AddStretchSpacer( 1 );
-    band->Add( m_roadButton, 0 );
-#ifndef OWN_TITLE_ROW   // that has a menu button
-    m_menuButton = new ConsoleButton( m_band, wxString::FromUTF8( "\xE2\x89\xA1" ),
-                                      [this]() { ShowMenu(); } );
-    band->Add( m_menuButton, 0, wxLEFT, 4 );
-#endif
-    m_band->SetSizer( band );
-    m_pitemBoxSizerLeg->Add( m_band, 0, wxEXPAND | wxALL, 2 );
 
     //    Create CDI Display Window
     pCDI = new CDI( this, -1, wxSIMPLE_BORDER, _T("CDI") );
@@ -173,7 +160,14 @@ ConsoleCanvas::ConsoleCanvas( wxWindow *frame, autopilot_route_pi &pi )
     // Deactivate button
     pDeactivate = new ConsoleButton( this, _("Deactivate"),
                                      [this]() { if( m_bActive ) m_pi.DeactivateRoute(); } );
-    m_pitemBoxSizerLeg->Add( pDeactivate, 0, wxALL | wxEXPAND, 2 );
+    wxBoxSizer *bottom = new wxBoxSizer( wxHORIZONTAL );
+    bottom->Add( pDeactivate, 1, wxEXPAND );
+#ifndef OWN_TITLE_ROW   // that has a menu button
+    m_menuButton = new ConsoleButton( this, wxString::FromUTF8( "\xE2\x89\xA1" ),
+                                      [this]() { ShowMenu(); } );
+    bottom->Add( m_menuButton, 0, wxEXPAND | wxLEFT, 3 );
+#endif
+    m_pitemBoxSizerLeg->Add( bottom, 0, wxALL | wxEXPAND, 2 );
 #ifdef OWN_TITLE_ROW
     m_pitemBoxSizerLeg->Add( m_grip, 0, wxALIGN_RIGHT );
 #endif
@@ -216,7 +210,7 @@ void ConsoleCanvas::SetColorScheme( PI_ColorScheme cs )
 
     for( Row &row : m_rows )
         row.window->SetColorScheme( cs );
-    for( ConsoleButton *button : { m_pageButton, m_roadButton, m_menuButton, pDeactivate } )
+    for( ConsoleButton *button : { m_menuButton, pDeactivate } )
         if( button )
             button->SetInk( InkFor( cs ) );
     pCDI->SetColorScheme( cs );
@@ -304,7 +298,12 @@ void ConsoleCanvas::ToggleRoadway()
 void ConsoleCanvas::SetActive( bool active )
 {
     m_bActive = active;
-    pDeactivate->SetText( active ? _("Deactivate") : _("No active route") );
+    // As wide as the longer text, or the window changes its width
+    pDeactivate->SetText( active ? _("No route") : _("Deactivate") );
+    wxSize size = pDeactivate->GetMinSize();
+    pDeactivate->SetText( active ? _("Deactivate") : _("No route") );
+    size.IncTo( pDeactivate->GetMinSize() );
+    pDeactivate->SetMinSize( size );
     pDeactivate->Activate( active );
     if( !active )       // not the last values of a route that has ended
         for( Row &row : m_rows ) {
@@ -352,21 +351,6 @@ void ConsoleCanvas::ShowItems()
     if( items.IsEmpty() )
         pXTE->Show();       // nothing chosen on either page
     pCDI->Show( road );
-    // As wide as the longer of their two texts, or the window changes its width
-    auto setText = []( ConsoleButton *button, const wxString &text, const wxString &other ) {
-        button->SetText( other );
-        wxSize size = button->GetMinSize();
-        button->SetText( text );
-        size.IncTo( button->GetMinSize() );
-        button->SetMinSize( size );
-    };
-    setText( m_pageButton, page ? _("Route") : _("Leg"), page ? _("Leg") : _("Route") );
-    m_pageButton->Show( PageHasItems( !page ) );
-    setText( m_roadButton, road ? _("Roadway Off") : _("Roadway On"),
-             road ? _("Roadway On") : _("Roadway Off") );
-    m_band->SetMinSize( m_band->GetSizer()->CalcMin() );
-    m_band->Layout();
-
     // A height chosen for other items does not suit these
     if( items != m_items[page] ) {
         m_items[page] = items;
@@ -488,7 +472,7 @@ void ConsoleCanvas::AddTitleRow()
 
     IgnorePan( this );
     StylePane( this, *wxBLACK, *wxWHITE, LineHeight() );
-    m_titleRow = new TitleRow( this, _("Autopilot Route"), frame );
+    m_titleRow = new TitleRow( this, _("AP Route"), frame );
     m_titleRow->SetMinSize( m_titleRow->GetSizer()->GetMinSize() );
     m_pitemBoxSizerLeg->Add( m_titleRow, 0, wxEXPAND );
     m_grip = NewResizeGrip( this, frame, wxColour( 128, 128, 128 ) );
@@ -560,23 +544,32 @@ void ConsoleCanvas::ShowMenu() {
     wxMenu menu;
     wxMenu* contextMenu = &menu;
     wxMenuItem* btnDeactivate = new wxMenuItem(contextMenu, ID_DEACTIVATE, _("Deactivate"), _T("") );
+    wxMenuItem* btnPage = new wxMenuItem(contextMenu, ID_PAGE, page ? _("Show Leg") : _("Show Route"), _T("") );
+    wxMenuItem* btnRoadway = new wxMenuItem(contextMenu, ID_ROADWAY, m_pi.prefs.roadway ? _("Roadway Off") : _("Roadway On"), _T("") );
     wxMenuItem* btnPreferences = new wxMenuItem(contextMenu, ID_PREFERENCES, _("Preferences"), _T("") );
 #ifdef __OCPN__ANDROID__
     // Menus have the small system font there
     const wxFont *font = GetOCPNScaledFont_PlugIn( wxS("Menu"), 0 );
     if( font && font->IsOk() ) {
         btnDeactivate->SetFont( *font );
+        btnPage->SetFont( *font );
+        btnRoadway->SetFont( *font );
         btnPreferences->SetFont( *font );
     }
 #endif
     contextMenu->Append( btnDeactivate );
     btnDeactivate->Enable( m_bActive );
+    if( PageHasItems( !page ) )
+        contextMenu->Append( btnPage );
+    contextMenu->Append( btnRoadway );
     contextMenu->Append( btnPreferences );
 #ifndef OWN_TITLE_ROW   // always floating there
     contextMenu->Append( new wxMenuItem(contextMenu, ID_UNDOCK, _("Undock"), _T("") ) );
 #endif
 
     PopupMenu( contextMenu );
+    if( !PageHasItems( !page ) )
+        delete btnPage;     // not in the menu
 }
 
 void ConsoleCanvas::OnContextMenuSelection( wxCommandEvent& event ) {
@@ -586,6 +579,12 @@ void ConsoleCanvas::OnContextMenuSelection( wxCommandEvent& event ) {
             break;
         case ID_PREFERENCES:
             m_pi.ShowPreferences();
+            break;
+        case ID_PAGE:
+            TogglePage();
+            break;
+        case ID_ROADWAY:
+            ToggleRoadway();
             break;
         case ID_UNDOCK: {
             wxAuiManager *mgr = GetFrameAuiManager();
@@ -747,7 +746,7 @@ void ConsoleCanvas::UpdateFonts( void )
 {
     for( Row &row : m_rows )
         row.window->RefreshFonts();
-    for( ConsoleButton *button : { m_pageButton, m_roadButton, m_menuButton, pDeactivate } )
+    for( ConsoleButton *button : { m_menuButton, pDeactivate } )
         if( button )
             button->RefreshFonts();
 }
@@ -761,13 +760,14 @@ EVT_MOUSE_EVENTS ( AnnunText::MouseEvent )
 END_EVENT_TABLE()
 
 AnnunText::AnnunText( wxWindow *parent, wxWindowID id, const wxString& LegendElement,
-        const wxString& ValueElement, const wxString& label, const wxString& sample ) :
+        const wxString& ValueElement, const wxString& label, const wxString& sample, const wxString& longest ) :
         wxWindow( parent, id, wxDefaultPosition, wxDefaultSize,
                   wxNO_BORDER | wxFULL_REPAINT_ON_RESIZE )
 {
     m_label = label;
     m_value = _T("---");
     m_sample = sample;
+    m_longest = longest;
     m_bOneLine = false;
 
     m_LegendTextElement = LegendElement;
@@ -819,10 +819,13 @@ void AnnunText::CalculateMinSize( void )
         GetTextExtent( m_label, &wl, &hl, NULL, NULL, &m_labelFont );
     if (m_valueFont.IsOk())
         GetTextExtent( m_sample, &wv, &hv, NULL, NULL, &m_valueFont );
+    int wlong = wv, h;
+    if (m_valueFont.IsOk())
+        GetTextExtent( m_longest, &wlong, &h, NULL, NULL, &m_valueFont );
 
     const int left = (int)(5 * APR_GetUIScale());
     m_twoLines = wxSize( left + wxMax( wl, wv ) + 2, (int) ( ( hl + hv ) * 1.2 ) );
-    m_oneLine = wxSize( left + wl + hl + wv + 2, (int) ( wxMax( hl, hv ) * 1.2 ) );
+    m_oneLine = wxSize( left + wl + hl + wxMax( wv, wlong * 3 / 4 ) + 2, (int) ( wxMax( hl, hv ) * 1.2 ) );
 }
 
 void AnnunText::SetColorScheme( PI_ColorScheme cs )
@@ -890,12 +893,22 @@ void AnnunText::OnPaint( wxPaintEvent& event )
     dc.SetFont( m_labelFont );
     dc.SetTextForeground( m_ink );
     int w, h, hl;
+    const int left = (int)(5 * APR_GetUIScale());
     dc.GetTextExtent( m_label, &w, &hl );
-    dc.DrawText( m_label, (int)(5 * APR_GetUIScale()), m_bOneLine ? ( sy - hl ) / 2 : 2 );
+    const int room = sx - 2 - ( m_bOneLine ? left + w + hl / 2 : left );
+    dc.DrawText( m_label, left, m_bOneLine ? ( sy - hl ) / 2 : 2 );
 
     dc.SetFont( m_valueFont );
-    dc.GetTextExtent( m_value, &w, &h );
-    dc.DrawText( m_value, sx - w - 2, m_bOneLine ? ( sy - h ) / 2 : sy - h - 2 );
+    // Not the spaces that UpdateRouteData() puts in front
+    const wxString value = m_value.Strip( wxString::both );
+    dc.GetTextExtent( value, &w, &h );
+    if( w > room && room > 0 ) {
+        wxFont smaller = m_valueFont;
+        smaller.SetPointSize( wxMax( 6, m_valueFont.GetPointSize() * room / w ) );
+        dc.SetFont( smaller );
+        dc.GetTextExtent( value, &w, &h );
+    }
+    dc.DrawText( value, sx - w - 2, m_bOneLine ? ( sy - h ) / 2 : sy - h - 2 );
 }
 //------------------------------------------------------------------------------
 //    ConsoleButton Implementation

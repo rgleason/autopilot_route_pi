@@ -130,6 +130,7 @@ public:
     void ShowPreferences();
     void OnContextMenuItemCallback(int id);
     void OnPaneClose(wxAuiManagerEvent &event);
+    void TakeOverRoute();
 
     PlugIn_Position_Fix_Ex &LastFix() { return m_lastfix; }
     double Declination();
@@ -229,6 +230,7 @@ private:
 
     int m_leftclick_tool_id;
     int m_deactivate_menu_id;
+    bool m_bRunning = false;    // between Init and DeInit
     bool m_bShownActive;
     wxString m_iconIdle, m_iconShown, m_iconActive;
     wxTimer m_Timer;

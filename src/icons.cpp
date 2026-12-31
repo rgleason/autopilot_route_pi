@@ -1,4 +1,4 @@
-/* data/ap_route.svg at 32x32, for when the files in data are not found */
+/* data/ap_route_idle.svg at 32x32, for when the files in data are not found */
 #include <wx/wxprec.h>
 #ifndef WX_PRECOMP
 #	include <wx/wx.h>

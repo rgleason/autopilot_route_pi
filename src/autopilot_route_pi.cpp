@@ -155,6 +155,37 @@ autopilot_route_pi::autopilot_route_pi(void *ppimgr)
 //
 //---------------------------------------------------------------------------------------------------------
 
+// The API has at least this version: OpenCPN does not load the plugin otherwise.
+// Later versions are derived from it.
+static HostApi121 *Api121(const std::unique_ptr<HostApi> &host)
+{
+    return static_cast<HostApi121 *>(host.get());
+}
+
+static void EnableOpenCPNConsole(bool enable)
+{
+    std::unique_ptr<HostApi> host = GetHostApi();
+    if (host)
+        Api121(host)->EnableDefaultConsole(enable);
+}
+
+// A route that was activated before this plugin was enabled is still followed by
+// OpenCPN itself, which also shows its own console. Nothing would close that one
+// any more, as OpenCPN does not act on the messages of this plugin. So let OpenCPN
+// stop, and activate the route again for this plugin.
+void autopilot_route_pi::TakeOverRoute()
+{
+    if (!m_bRunning)
+        return;
+    const wxString guid = GetActiveRouteGUID();
+    std::unique_ptr<HostApi> host = GetHostApi();
+    if (guid.IsEmpty() || !host)
+        return;
+    wxLogMessage("autopilot_route_pi: taking over the active route from OpenCPN");
+    Api121(host)->ActivateRoutePI(guid, false);
+    Api121(host)->ActivateRoutePI(guid, true);
+}
+
 int autopilot_route_pi::Init(void)
 {
     AddLocaleCatalog( PLUGIN_CATALOG_NAME );
@@ -207,21 +238,26 @@ int autopilot_route_pi::Init(void)
     if (p.rate < 1) p.rate = 1;   // avoid divide by zero in m_Timer.Start()
 
     PlugInHandleAutopilotRoute(true);
+    EnableOpenCPNConsole(false);
+    m_bRunning = true;
+    CallAfter([this]() { TakeOverRoute(); });
     m_Timer.Bind(wxEVT_TIMER, &autopilot_route_pi::OnTimer, this);
 
     // Toolbar button: shows / hides the Active Route console. Preferences
     // stay in the plugin manager and the console's right-click menu.
     // Use the SVG icons from
     // the installed data dir, and fall back to the embedded bitmap.
+    // OpenCPN for Android keeps a picture of each icon by its file name, also
+    // when the plugin is updated: a changed icon needs a new name.
     wxString shareLocn = GetPluginDataDir("autopilot_route_pi");
     wxString svgNormal, svgToggled;
     if (!shareLocn.IsEmpty()) {
         wxFileName fn;
         fn.SetPath(shareLocn);
         fn.AppendDir("data");
-        fn.SetFullName("ap_route.svg");
+        fn.SetFullName("ap_route_idle.svg");
         svgNormal = fn.GetFullPath();
-        fn.SetFullName("ap_route_toggled.svg");
+        fn.SetFullName("ap_route_open.svg");
         svgToggled = fn.GetFullPath();
         fn.SetFullName("ap_route_active.svg");
         m_iconActive = fn.GetFullPath();
@@ -270,7 +306,9 @@ bool autopilot_route_pi::DeInit(void)
     m_Timer.Stop();
     m_Timer.Unbind(wxEVT_TIMER, &autopilot_route_pi::OnTimer, this);
 
+    m_bRunning = false;
     PlugInHandleAutopilotRoute(false);
+    EnableOpenCPNConsole(true);
 
     if (m_PreferencesDialog) {
         m_PreferencesDialog->Destroy();
@@ -565,7 +603,7 @@ void autopilot_route_pi::ShowConsoleCanvas()
 
         wxAuiPaneInfo p = wxAuiPaneInfo().
             Name( "Console Canvas" ).
-            Caption( "Console Canvas" ).
+            Caption( _("AP Route") ).
             CaptionVisible( false ).
             TopDockable(false).
             BottomDockable(false).
