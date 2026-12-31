@@ -29,8 +29,14 @@
 #ifndef __concanv_H__
 #define __concanv_H__
 
+#include <functional>
+#include <vector>
+
+#include <wx/timer.h>
+
 #include "ocpn_plugin.h"
 #include "autopilot_route_pi.h"
+#include "android_dialog.h"
 
 //----------------------------------------------------------------------------
 //   constants
@@ -60,6 +66,7 @@ public:
       void OnPaint(wxPaintEvent& event);
       void SetColorScheme(PI_ColorScheme cs);
       void MouseEvent( wxMouseEvent& event );
+      static int NaturalHeight();
       
       wxBrush m_backBrush;
       wxBrush m_roadBrush;
@@ -75,7 +82,9 @@ DECLARE_EVENT_TABLE()
 class AnnunText : public wxWindow
 {
 public:
-      AnnunText(wxWindow *parent, wxWindowID id, const wxString& LegendElement, const wxString& ValueElement);
+      // sample: the longest value to expect, for the width
+      AnnunText(wxWindow *parent, wxWindowID id, const wxString& LegendElement, const wxString& ValueElement,
+                const wxString& label, const wxString& sample);
 
       ~AnnunText();
 
@@ -87,12 +96,21 @@ public:
       void SetValueElement(const wxString &element);
       void SetColorScheme(PI_ColorScheme cs);
       void MouseEvent( wxMouseEvent& event );
+
+      // The room it needs with the value below the label, or beside it
+      wxSize TwoLineSize() const { return m_twoLines; }
+      wxSize OneLineSize() const { return m_oneLine; }
+      void SetOneLine(bool one) { m_bOneLine = one; Refresh(); }
       
 private:
       void CalculateMinSize(void);
 
+      wxSize      m_twoLines, m_oneLine;
+      bool        m_bOneLine;
+      wxString    m_sample;
+      wxColour    m_ink;
+
       wxBrush     m_backBrush;
-      wxColour    m_default_text_color;
 
       wxString    m_label;
       wxString    m_value;
@@ -101,8 +119,6 @@ private:
 
       wxString    m_LegendTextElement;
       wxString    m_ValueTextElement;
-      wxColour    m_legend_color;
-      wxColour    m_val_color;
 
 DECLARE_EVENT_TABLE()
 
@@ -110,6 +126,30 @@ DECLARE_EVENT_TABLE()
 
 
 
+
+//----------------------------------------------------------------------------
+// ConsoleButton: drawn here, as the system's buttons stay bright at night
+//----------------------------------------------------------------------------
+class ConsoleButton : public wxWindow
+{
+public:
+      ConsoleButton(wxWindow *parent, const wxString &label, std::function<void()> pressed);
+
+      void SetText(const wxString &label);
+      void SetInk(const wxColour &ink) { m_ink = ink; Refresh(); }
+      void Activate(bool on) { m_bOn = on; Refresh(); }
+      void RefreshFonts();
+
+private:
+      void OnPaint(wxPaintEvent &event);
+
+      wxString              m_label;
+      std::function<void()> m_pressed;
+      wxFont                m_font;
+      wxColour              m_ink;
+      bool                  m_bOn;
+      bool                  m_bDown;
+};
 
 //----------------------------------------------------------------------------
 // ConsoleCanvas
@@ -126,7 +166,17 @@ public:
       void LegRoute();
       void OnContextMenu( wxContextMenuEvent& event );
       void OnContextMenuSelection( wxCommandEvent& event );
-      void ToggleRouteTotalDisplay();
+      void ShowMenu();
+      // Shows the other set of items, if it has any
+      void TogglePage();
+      void ToggleRoadway();
+      // Is a route being followed? It is, also while the console is closed.
+      void SetActive(bool active);
+      bool IsActive() const { return m_bActive; }
+#ifdef OWN_TITLE_ROW
+      // The place the user dragged it to, or else the right edge of the chart
+      void PlaceFirst();
+#endif
       
       wxWindow          *m_pParent;
       wxBoxSizer        *m_pitemBoxSizerLeg;
@@ -140,7 +190,7 @@ public:
       AnnunText         *pTRNG;
       AnnunText         *pTTTG;
       CDI               *pCDI;
-      wxButton          *pDeactivate;
+      ConsoleButton     *pDeactivate;
 
       wxFont            *pThisLegFont;
       bool               m_bNeedClear;
@@ -150,8 +200,41 @@ public:
       int page;
 private:
       void OnPaint(wxPaintEvent& event);
-      void OnShow(wxShowEvent& event);
+      void OnSize(wxSizeEvent& event);
 
+      struct Row { const char *key; AnnunText *window; };
+
+      bool PageHasItems(int p);
+      void ShowItems();
+      bool SetRowLayout(int width);
+      void RememberSize();
+      void FitPane();
+      void OnSettle(wxTimerEvent& event);
+#ifdef OWN_TITLE_ROW
+      void AddTitleRow();
+      void MoveTo(const wxPoint& pos);
+      void ResizeTo(const wxSize& size);
+
+      android_dialog::TitleRow *m_titleRow;
+      wxWindow          *m_grip;
+#endif
+
+      wxWindow          *m_fittedParent;  // parent at the last FitPane
+      wxWindow          *m_fittedFrame;   // floating frame that FitPane has set up
+      wxSize             m_least;         // the items need at least this
+      wxSize             m_natural;       // and look best at this size
+      wxSize             m_fitted;        // client size FitPane gave the frame
+      int                m_fittedPage;
+      int                m_userWidth;     // chosen by the user, 0: not
+      int                m_userHeight[2][2]; // the same, for page and roadway
+      wxString           m_items[2];      // shown when that was chosen
+      bool               m_fittedRoadway;
+      bool               m_bOneLine;      // values beside the labels
+      bool               m_bActive;
+      std::vector<Row>   m_rows;
+      wxPanel           *m_band;          // between the rows and the roadway
+      ConsoleButton     *m_pageButton, *m_roadButton, *m_menuButton;
+      wxTimer            m_settle;        // the user has stopped resizing
 DECLARE_EVENT_TABLE()
 };
 

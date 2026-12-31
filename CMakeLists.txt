@@ -72,13 +72,13 @@ set(LONG_DESCRIPTION "Configurable Autopilot Route following abilities.")
 
 set(VERSION_MAJOR "0")
 set(VERSION_MINOR "4")
-set(VERSION_PATCH "49")
+set(VERSION_PATCH "50")
 set(VERSION_TWEAK "0")
-set(VERSION_DATE  "26/12/2026")#DD/MM/YYYY format
+set(VERSION_DATE  "31/12/2026")#DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
 
 set(OCPN_API_VERSION_MAJOR "1")
-set(OCPN_API_VERSION_MINOR "18")
+set(OCPN_API_VERSION_MINOR "21")   # Android: needs OpenCPN 5.14 or later
 
 set(WX_VER "32")
 set(WX_VER_PATCH "8")
@@ -174,6 +174,7 @@ SET(SRCS
     src/PreferencesDialog.cpp
     src/AutopilotRouteUI.cpp
     src/concanv.cpp
+    src/android_dialog.cpp
     src/computation.cpp
     src/georef.c
     src/icons.cpp
@@ -187,6 +188,7 @@ SET(HDRS
 	src/georef.h
 	src/georef.c
     src/concanv.h
+    src/android_dialog.h
     src/computation.h
 	src/AutopilotRouteUI.h
     src/autopilot_route_pi.h

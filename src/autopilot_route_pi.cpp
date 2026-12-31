@@ -94,13 +94,16 @@ waypoint::waypoint(double lat, double lon, wxString n, wxString guid,
 //-----------------------------------------------------------------------------
 
 autopilot_route_pi::autopilot_route_pi(void *ppimgr)
-    : opencpn_plugin_118(ppimgr)
+    : PluginBase(ppimgr)
 {
     // Keep the constructor light: OpenCPN constructs every plugin at startup
     // (enabled or not), and on Android a failure here takes the app down.
     m_ConsoleCanvas = NULL;
     m_PreferencesDialog = NULL;
     m_leftclick_tool_id = -1;
+    m_deactivate_menu_id = -1;
+    m_bShownActive = false;
+    prefs.roadway = true;
     m_colorscheme = PI_GLOBAL_COLOR_SCHEME_DAY;
     m_avg_sog = 0;
     m_declination = NAN;
@@ -180,6 +183,9 @@ int autopilot_route_pi::Init(void)
         }
     }
 
+    // Was "Highway", for each page
+    p.roadway = pConf->Read("Roadway", (long)p.ActiveRouteLabel(0, "Highway")) != 0;
+
     // options
     p.confirm_bearing_change = (bool)pConf->Read("ConfirmBearingChange", 0L);
     p.intercept_route = (bool)pConf->Read("InterceptRoute", 1L);
@@ -217,10 +223,14 @@ int autopilot_route_pi::Init(void)
         svgNormal = fn.GetFullPath();
         fn.SetFullName("ap_route_toggled.svg");
         svgToggled = fn.GetFullPath();
+        fn.SetFullName("ap_route_active.svg");
+        m_iconActive = fn.GetFullPath();
     }
     if (!svgNormal.IsEmpty() && wxFileExists(svgNormal)) {
         if (!wxFileExists(svgToggled))
             svgToggled = svgNormal;
+        m_iconIdle = svgNormal;
+        m_iconShown = svgToggled;
         m_leftclick_tool_id = InsertPlugInToolSVG(
             _("Autopilot Route"), svgNormal, svgNormal, svgToggled,
             wxITEM_CHECK, _("Autopilot Route console"), "", NULL, -1, 0, this);
@@ -231,11 +241,22 @@ int autopilot_route_pi::Init(void)
             wxITEM_CHECK, _("Autopilot Route console"), "", NULL, -1, 0, this);
     }
 
+    // Closing the console does not stop the route. The chart's menu has this
+    // while a route is followed, so that the console is not needed to stop it.
+    wxMenu dummy;
+    m_deactivate_menu_id = AddCanvasContextMenuItem(
+        new wxMenuItem(&dummy, wxID_ANY, _("Deactivate Autopilot Route")), this);
+    SetCanvasContextMenuItemViz(m_deactivate_menu_id, false);
+
+    if (wxAuiManager *mgr = GetFrameAuiManager())
+        mgr->Bind(wxEVT_AUI_PANE_CLOSE, &autopilot_route_pi::OnPaneClose, this);
+
     // Only request the callbacks that are actually used. Unused AIS/NMEA
     // sentence and cursor callbacks only add load (notably on Android).
     return (WANTS_OVERLAY_CALLBACK |
             WANTS_TOOLBAR_CALLBACK    |
             INSTALLS_TOOLBAR_TOOL     |
+            INSTALLS_CONTEXTMENU_ITEMS |
             WANTS_OPENGL_OVERLAY_CALLBACK |
             WANTS_NMEA_EVENTS         |
             WANTS_PLUGIN_MESSAGING    |
@@ -254,6 +275,14 @@ bool autopilot_route_pi::DeInit(void)
     if (m_PreferencesDialog) {
         m_PreferencesDialog->Destroy();
         m_PreferencesDialog = NULL;
+    }
+
+    if (wxAuiManager *mgr = GetFrameAuiManager())
+        mgr->Unbind(wxEVT_AUI_PANE_CLOSE, &autopilot_route_pi::OnPaneClose, this);
+
+    if (m_deactivate_menu_id != -1) {
+        RemoveCanvasContextMenuItem(m_deactivate_menu_id);
+        m_deactivate_menu_id = -1;
     }
 
     if (m_leftclick_tool_id != -1) {
@@ -283,6 +312,7 @@ bool autopilot_route_pi::DeInit(void)
     m_active_guid = "";
     m_active_request_guid = "";
     m_route.clear();
+    m_bShownActive = false;
 
     preferences &p = prefs;
 
@@ -302,6 +332,7 @@ bool autopilot_route_pi::DeInit(void)
                 labels += it->first + ";";
         pConf->Write("ActiveRouteItems"+wxString::Format("%d", i), labels);
     }
+    pConf->Write("Roadway", (long)p.roadway);
     // Waypoint Arrival
     pConf->Write("ConfirmBearingChange", p.confirm_bearing_change);
     pConf->Write("InterceptRoute", p.intercept_route);
@@ -321,6 +352,10 @@ bool autopilot_route_pi::DeInit(void)
             sentences += it->first + ";";
     pConf->Write("NMEASentences", sentences);
 
+#ifdef OWN_TITLE_ROW
+    // Last: OpenCPN unloads the plugin before Qt deletes the windows
+    android_dialog::ReleaseTouch();
+#endif
     return true;
 }
 
@@ -401,6 +436,10 @@ void autopilot_route_pi::ShowPreferencesDialog( wxWindow* parent )
     
     delete m_PreferencesDialog;
     m_PreferencesDialog = NULL;
+
+    // The items to show may have changed
+    if (IsConsoleShown())
+        m_ConsoleCanvas->ShowWithFreshFonts();
 }
 
 int autopilot_route_pi::GetToolbarToolCount(void)
@@ -416,6 +455,42 @@ void autopilot_route_pi::OnToolbarToolCallback(int id)
         HideConsoleCanvas();
     else
         ShowConsoleCanvas();
+}
+
+void autopilot_route_pi::OnContextMenuItemCallback(int id)
+{
+    if (id == m_deactivate_menu_id)
+        DeactivateRoute();
+}
+
+// The X of the floating window: wxAUI hides it, but the toolbar must know
+void autopilot_route_pi::OnPaneClose(wxAuiManagerEvent &event)
+{
+    if (m_ConsoleCanvas && event.GetPane() && event.GetPane()->window == m_ConsoleCanvas &&
+        m_leftclick_tool_id != -1)
+        SetToolbarItemState(m_leftclick_tool_id, false);
+    event.Skip();
+}
+
+void autopilot_route_pi::UpdateActiveState()
+{
+    const bool active = !m_active_guid.IsEmpty();
+    if (active == m_bShownActive)
+        return;
+    m_bShownActive = active;
+
+    if (m_ConsoleCanvas)
+        m_ConsoleCanvas->SetActive(active);
+    if (m_deactivate_menu_id != -1)
+        SetCanvasContextMenuItemViz(m_deactivate_menu_id, active);
+    // Green for as long as the route is followed, with or without the console
+    if (m_leftclick_tool_id != -1 && !m_iconIdle.IsEmpty() && wxFileExists(m_iconActive)) {
+        if (active)
+            SetToolbarToolBitmapsSVG(m_leftclick_tool_id, m_iconActive, m_iconActive, m_iconActive);
+        else
+            SetToolbarToolBitmapsSVG(m_leftclick_tool_id, m_iconIdle, m_iconIdle, m_iconShown);
+        SetToolbarItemState(m_leftclick_tool_id, IsConsoleShown());
+    }
 }
 
 bool autopilot_route_pi::IsConsoleShown()
@@ -479,6 +554,7 @@ void autopilot_route_pi::ShowConsoleCanvas()
         m_ConsoleCanvas = new ConsoleCanvas( GetOCPNCanvasWindow(), *this );
         // Apply colors before the first paint event can happen
         m_ConsoleCanvas->SetColorScheme(m_colorscheme);
+        m_ConsoleCanvas->SetActive(!m_active_guid.IsEmpty());
         wxSize sz = m_ConsoleCanvas->GetSize();
 
         // Keep a saved floating position on screen (screen size / rotation
@@ -495,52 +571,31 @@ void autopilot_route_pi::ShowConsoleCanvas()
             BottomDockable(false).
             LeftDockable(true).
             RightDockable(true).
-            MinSize(wxSize(20, 20)).
+            MinSize(wxSize(1, 1)).      // see ConsoleCanvas::FitPane()
             BestSize(sz).
             FloatingSize(sz).
             FloatingPosition(pos).
             Gripper(false);
-#ifdef __OCPN__ANDROID__
-        // Android: float it, not dockable, like OpenCPN's dashboard_pi.
-        // Docking does not work there: the console is a child of the chart
-        // canvas, so a docked pane lands at the canvas' top-left corner,
-        // on top of the toolbar. Place it at the top-right of the canvas
-        // (the toolbar is on the left), ignoring any saved position.
-        {
-            wxWindow *canvas = GetOCPNCanvasWindow();
-            int margin = wxMax(4, m_ConsoleCanvas->GetCharHeight() / 2);
-            if (canvas) {
-                wxPoint cpos = canvas->GetScreenPosition();
-                wxSize csz = canvas->GetSize();
-                pos.x = wxMax(cpos.x, cpos.x + csz.x - sz.x - margin);
-                pos.y = cpos.y + margin;
-            } else {
-                pos.x = wxMax(0, ds.x - sz.x - margin);
-                pos.y = margin;
-            }
-            p.FloatingPosition(pos);
-        }
-        p.Float().Dockable(false);
-#else
         p.Float();
+#ifdef OWN_TITLE_ROW
+        // Android: not dockable, like OpenCPN's dashboard_pi. The console is a
+        // child of the chart canvas, so a docked pane would land on the toolbar.
+        p.Dockable(false);
 #endif
         pauimgr->AddPane(m_ConsoleCanvas, p);
         pauimgr->Update();
         m_ConsoleCanvas->Show();
+        m_ConsoleCanvas->ShowWithFreshFonts();
+#ifdef OWN_TITLE_ROW
+        m_ConsoleCanvas->PlaceFirst();
+#endif
     }
 
-    m_ConsoleCanvas->ShowWithFreshFonts();
     wxAuiPaneInfo &pane = pauimgr->GetPane(m_ConsoleCanvas);
     if (!pane.IsOk())
         return;
     pane.Show(true);
-    pauimgr->Update();
-#ifndef __OCPN__ANDROID__
-    wxSize sz = pane.floating_size;
-    sz.y++; // horrible stupid hack to make things look right
-    pane.FloatingSize(sz);
-    pauimgr->Update();
-#endif
+    m_ConsoleCanvas->ShowWithFreshFonts();
     if (m_leftclick_tool_id != -1)
         SetToolbarItemState(m_leftclick_tool_id, true);
 }
@@ -747,6 +802,7 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
         m_active_guid = "";
         m_active_request_guid = "";
         HideConsoleCanvas();
+        UpdateActiveState();
     } else if(message_id == "OCPN_ROUTE_RESPONSE") {
         if(!ParseMessage( message_body, root ))
             return;
@@ -760,6 +816,7 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
         
         m_active_request_time = wxDateTime::Now();        
         m_active_guid = guid;
+        UpdateActiveState();
         Json::Value w = root["waypoints"];
 
         m_route.clear();
@@ -839,7 +896,7 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
 
 void autopilot_route_pi::RearrangeWindow()
 {
-    SetColorScheme(PI_ColorScheme());
+    SetColorScheme(m_colorscheme);
 }
 
 void autopilot_route_pi::PositionBearing(double lat0, double lon0, double brg, double dist, double *dlat, double *dlon)
@@ -1094,6 +1151,8 @@ void autopilot_route_pi::ComputeRoutePositionBearing()
         m_current_bearing = brg + max_angle;
     else if(ang < -max_angle)
         m_current_bearing = brg - max_angle;
+    // 357 + 10 is 7, not 367: this is shown, and sent to the autopilot
+    m_current_bearing = heading_resolve(m_current_bearing, 180);
         
     m_current_xte = 0;
 }

@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: opencpn\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2023-10-19 20:53+0200\n"
+"POT-Creation-Date: 2026-12-31 16:10-0500\n"
 "PO-Revision-Date: 2023-11-09 21:22\n"
 "Last-Translator: \n"
 "Language-Team: Swedish\n"
@@ -25,200 +25,243 @@ msgstr ""
 msgid "XTE Multiplier"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:55
+#: src/AutopilotRouteUI.cpp:57
 msgid "%"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:63
+#: src/AutopilotRouteUI.cpp:65
 msgid "Standard XTE"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:74
+#: src/AutopilotRouteUI.cpp:76
 msgid "Waypoint Bearing"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:88
+#: src/AutopilotRouteUI.cpp:93
 msgid "Meters"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:95
-msgid "MaxErrorAngle"
+#: src/AutopilotRouteUI.cpp:97
+msgid "Max Error Angle"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:106
+#: src/AutopilotRouteUI.cpp:108
 msgid "By Distance"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:113
+#: src/AutopilotRouteUI.cpp:118
 msgid "Seconds"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:124
+#: src/AutopilotRouteUI.cpp:126
 msgid "By Time"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:131
+#: src/AutopilotRouteUI.cpp:133
 msgid "Route Position Bearing"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:141
+#: src/AutopilotRouteUI.cpp:143
 msgid "NMEA Sentences"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:159
+#: src/AutopilotRouteUI.cpp:161
 msgid "1"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:159
+#: src/AutopilotRouteUI.cpp:161
 msgid "10"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:159
+#: src/AutopilotRouteUI.cpp:161
 msgid "2"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:159
+#: src/AutopilotRouteUI.cpp:161
 msgid "5"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:165
+#: src/AutopilotRouteUI.cpp:167
 msgid "hz"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:172
+#: src/AutopilotRouteUI.cpp:174
 msgid "Magnetic"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:178
+#: src/AutopilotRouteUI.cpp:180
 msgid "APB"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:178
+#: src/AutopilotRouteUI.cpp:180
 msgid "RMB"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:178
+#: src/AutopilotRouteUI.cpp:180
 msgid "RMC"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:178 src/AutopilotRouteUI.cpp:273
+#: src/AutopilotRouteUI.cpp:180 src/AutopilotRouteUI.cpp:278 src/concanv.cpp:136
+#: src/concanv.cpp:650 src/concanv.cpp:652
 msgid "XTE"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:190
+#: src/AutopilotRouteUI.cpp:192
 msgid "Boundary"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:198
+#: src/AutopilotRouteUI.cpp:200
 msgid "GUID"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:212
+#: src/AutopilotRouteUI.cpp:214
 msgid "Generate"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:215
+#: src/AutopilotRouteUI.cpp:217
 msgid "Width"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:219
+#: src/AutopilotRouteUI.cpp:224
 msgid "M"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:242
+#: src/AutopilotRouteUI.cpp:244
 msgid "Options"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:249
-msgid "Confirm Bearing Change\n"
+#: src/AutopilotRouteUI.cpp:251
+msgid ""
+"Confirm Bearing Change\n"
 "On Waypoint Arrival"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:252
+#: src/AutopilotRouteUI.cpp:254
+msgid "Intercept Route"
+msgstr ""
+
+#: src/AutopilotRouteUI.cpp:257
 msgid "Great Circle (Shortest Distance)"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:252
+#: src/AutopilotRouteUI.cpp:257
 msgid "Mercator (Constant Bearings)"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:265
+#: src/AutopilotRouteUI.cpp:270
 msgid "Active Route Windows"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:273
+#: src/AutopilotRouteUI.cpp:278 src/concanv.cpp:137
 msgid "BRG"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:273
+#: src/AutopilotRouteUI.cpp:278 src/concanv.cpp:138
 msgid "RNG"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:273
+#: src/AutopilotRouteUI.cpp:278 src/concanv.cpp:143
 msgid "TTG"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:273
+#: src/AutopilotRouteUI.cpp:278 src/concanv.cpp:140
 msgid "VMG"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:278 src/concanv.cpp:126 src/concanv.cpp:207
+#: src/AutopilotRouteUI.cpp:283 src/concanv.cpp:174 src/concanv.cpp:307
+#: src/concanv.cpp:562
 msgid "Deactivate"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:278
+#: src/AutopilotRouteUI.cpp:283
 msgid "Highway"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:278
+#: src/AutopilotRouteUI.cpp:283 src/concanv.cpp:141
 msgid "Route ETA"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:278
+#: src/AutopilotRouteUI.cpp:283 src/concanv.cpp:139
 msgid "Route RNG"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:278
+#: src/AutopilotRouteUI.cpp:283 src/concanv.cpp:142
 msgid "Route TTG"
 msgstr ""
 
-#: src/AutopilotRouteUI.cpp:295
+#: src/AutopilotRouteUI.cpp:300
 msgid "Information"
 msgstr ""
 
-#: src/AutopilotRouteUI.h:90
+#: src/AutopilotRouteUI.h:106
 msgid "Autopilot Route Preferences"
 msgstr ""
 
-#: src/autopilot_route_pi.cpp:762
-msgid "Advance Waypoint?"
+#: src/PreferencesDialog.cpp:103
+msgid "Close"
 msgstr ""
 
-#: src/autopilot_route_pi.cpp:763
+#: src/android_dialog.cpp:752
+msgid "Normal"
+msgstr ""
+
+#: src/android_dialog.cpp:753
+msgid "Bold"
+msgstr ""
+
+#: src/android_dialog.cpp:754
+msgid "Italic"
+msgstr ""
+
+#: src/android_dialog.cpp:755
+msgid "Bold italic"
+msgstr ""
+
+#: src/autopilot_route_pi.cpp:235 src/autopilot_route_pi.cpp:984
+#: src/concanv.cpp:491
 msgid "Autopilot Route"
 msgstr ""
 
-#: src/concanv.cpp:88 src/concanv.cpp:92 src/concanv.cpp:96 src/concanv.cpp:100
-#: src/concanv.cpp:104 src/concanv.cpp:108 src/concanv.cpp:112
-#: src/concanv.cpp:116
-msgid "Console Legend"
+#: src/autopilot_route_pi.cpp:236 src/autopilot_route_pi.cpp:241
+msgid "Autopilot Route console"
 msgstr ""
 
-#: src/concanv.cpp:88 src/concanv.cpp:92 src/concanv.cpp:96 src/concanv.cpp:100
-#: src/concanv.cpp:104 src/concanv.cpp:108 src/concanv.cpp:112
-#: src/concanv.cpp:116
-msgid "Console Value"
+#: src/autopilot_route_pi.cpp:248
+msgid "Deactivate Autopilot Route"
 msgstr ""
 
-#: src/concanv.cpp:208
+#: src/autopilot_route_pi.cpp:983
+msgid "Advance Waypoint?"
+msgstr ""
+
+#: src/concanv.cpp:155 src/concanv.cpp:363
+msgid "Route"
+msgstr ""
+
+#: src/concanv.cpp:156 src/concanv.cpp:365 src/concanv.cpp:366
+msgid "Roadway Off"
+msgstr ""
+
+#: src/concanv.cpp:307
+msgid "No active route"
+msgstr ""
+
+#: src/concanv.cpp:363
+msgid "Leg"
+msgstr ""
+
+#: src/concanv.cpp:365 src/concanv.cpp:366
+msgid "Roadway On"
+msgstr ""
+
+#: src/concanv.cpp:563
 msgid "Preferences"
 msgstr ""
 
-#: src/concanv.cpp:209
+#: src/concanv.cpp:576
 msgid "Undock"
 msgstr ""
 
-#: src/concanv.cpp:339
+#: src/concanv.cpp:706
 msgid "%Dd %H:%M"
 msgstr ""
-

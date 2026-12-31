@@ -26,6 +26,8 @@
 
 #include "PreferencesDialog.h"
 
+#include <vector>
+
 static void ApplyFontRecursive(wxWindow *win, const wxFont &font)
 {
     win->SetFont(font);
@@ -34,9 +36,20 @@ static void ApplyFontRecursive(wxWindow *win, const wxFont &font)
         ApplyFontRecursive(*it, font);
 }
 
+// What the two lists of the active route items stand for, in their order. Not
+// the texts of the lists: those are translated.
+static const std::vector<wxString> routeItems[2] = {
+    { "XTE", "BRG", "VMG", "RNG", "TTG" },
+    { "Route ETA", "Route RNG", "Route TTG" } };
+
 PreferencesDialog::PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi)
     : PreferencesDialogBase(parent), m_pi(pi)
 {
+    // The rest of the second list, Highway and Deactivate: the console has a
+    // button for the roadway, and always shows Deactivate
+    while (m_cbActiveRouteItems1->GetCount() > routeItems[1].size())
+        m_cbActiveRouteItems1->Delete(m_cbActiveRouteItems1->GetCount() - 1);
+
     // Use OpenCPN's (dpi / Android scaled) dialog font for every control
     wxFont *pFont = OCPNGetFont(_T("Dialog"), 0);
     if (pFont && pFont->IsOk())
@@ -219,11 +232,8 @@ void PreferencesDialog::LoadPreferences()
         // Active Route Window
         wxCheckListBox *cbActiveRouteItems[2] = {m_cbActiveRouteItems0, m_cbActiveRouteItems1};
         for(unsigned int ind = 0; ind < 2; ind++)
-            for(unsigned int i=0; i<cbActiveRouteItems[ind]->GetCount(); i++)
-                if(p.active_route_labels[ind].find(cbActiveRouteItems[ind]->GetString(i))
-                   != p.active_route_labels[ind].end())
-                    cbActiveRouteItems[ind]->Check
-                        (i, p.active_route_labels[ind][cbActiveRouteItems[ind]->GetString(i)]);
+            for(unsigned int i=0; i<routeItems[ind].size(); i++)
+                cbActiveRouteItems[ind]->Check(i, p.ActiveRouteLabel(ind, routeItems[ind][i]));
 
         // Waypoint Arrival
         m_cbConfirmBearingChange->SetValue(p.confirm_bearing_change);
@@ -282,9 +292,8 @@ void PreferencesDialog::OnOk( wxCommandEvent& event )
     // Active Route Window
     wxCheckListBox *cbActiveRouteItems[2] = {m_cbActiveRouteItems0, m_cbActiveRouteItems1};
     for(unsigned int ind = 0; ind < 2; ind++)
-        for(unsigned int i=0; i<cbActiveRouteItems[ind]->GetCount(); i++)
-            p.active_route_labels[ind][cbActiveRouteItems[ind]->GetString(i)]
-                = cbActiveRouteItems[ind]->IsChecked(i);
+        for(unsigned int i=0; i<routeItems[ind].size(); i++)
+            p.active_route_labels[ind][routeItems[ind][i]] = cbActiveRouteItems[ind]->IsChecked(i);
 
     // Waypoint Arrival
     p.confirm_bearing_change = m_cbConfirmBearingChange->GetValue();

@@ -30,6 +30,7 @@
 #include "wx/wx.h"
 
 #include <wx/fileconf.h>
+#include <wx/aui/aui.h>
 
 #include "version.h"
 #include "wxWTranslateCatalog.h"
@@ -83,7 +84,15 @@ public:
 typedef std::list<waypoint> ap_route;
 typedef std::list<waypoint>::iterator ap_route_iterator;
 
-class autopilot_route_pi : public wxEvtHandler, public opencpn_plugin_118
+// The class must match the API version that the plugin reports, or OpenCPN does
+// not load it. OCPN_API_VERSION_MINOR is set in CMakeLists.txt.
+#if OCPN_API_VERSION_MINOR >= 21
+typedef opencpn_plugin_121 PluginBase;
+#else
+typedef opencpn_plugin_118 PluginBase;
+#endif
+
+class autopilot_route_pi : public wxEvtHandler, public PluginBase
 {
     friend ConsoleCanvas;
 public:
@@ -119,6 +128,8 @@ public:
     void HideConsoleCanvas();
     bool IsConsoleShown();
     void ShowPreferences();
+    void OnContextMenuItemCallback(int id);
+    void OnPaneClose(wxAuiManagerEvent &event);
 
     PlugIn_Position_Fix_Ex &LastFix() { return m_lastfix; }
     double Declination();
@@ -138,6 +149,7 @@ public:
         double route_position_bearing_max_angle;
 
         // Active Route Window
+        bool roadway;
         std::map<wxString, bool> active_route_labels[2];
         bool ActiveRouteLabel(int i, wxString label) {
             if(active_route_labels[i].find(label) != active_route_labels[i].end())
@@ -212,7 +224,13 @@ private:
     void SendXTE();
     void SendNMEA();
 
+    // Shows on the toolbar and in the chart's menu whether a route is followed
+    void UpdateActiveState();
+
     int m_leftclick_tool_id;
+    int m_deactivate_menu_id;
+    bool m_bShownActive;
+    wxString m_iconIdle, m_iconShown, m_iconActive;
     wxTimer m_Timer;
 
     double m_declination;

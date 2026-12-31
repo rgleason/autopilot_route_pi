@@ -2,6 +2,7 @@ src/autopilot_route_pi.cpp
 src/PreferencesDialog.cpp
 src/AutopilotRouteUI.cpp
 src/concanv.cpp
+src/android_dialog.cpp
 src/computation.cpp
 src/georef.c
 src/icons.cpp
@@ -11,6 +12,7 @@ src/icons.h
 src/georef.h
 src/georef.c
 src/concanv.h
+src/android_dialog.h
 src/computation.h
 src/AutopilotRouteUI.h
 src/autopilot_route_pi.h
