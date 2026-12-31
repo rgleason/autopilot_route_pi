@@ -11,7 +11,7 @@ public:
   Button(TouchNumber* parent, int direction)
       : TouchControl(parent), m_direction(direction), m_pressed(false) {
     const int h = LineHeight();
-    SetMinSize(wxSize(2 * h, 8 * h / 5));
+    SetMinSize(wxSize(8 * h / 5, 5 * h / 4));
     Bind(wxEVT_PAINT, &Button::OnPaint, this);
     OnPress(
         this,
@@ -44,7 +44,7 @@ private:
     dc.SetBrush(wxBrush(Mix(c.field, c.text, m_pressed ? 0.35 : 0.1)));
     dc.DrawRoundedRectangle(line / 2, line / 2, size.x - line, size.y - line,
                             h / 4);
-    const int length = 4 * h / 5, thick = wxMax(2, h / 6);
+    const int length = 3 * h / 5, thick = wxMax(2, h / 8);
     const wxPoint middle(size.x / 2, size.y / 2);
     dc.SetPen(*wxTRANSPARENT_PEN);
     dc.SetBrush(wxBrush(c.text));
@@ -69,7 +69,7 @@ TouchNumber::TouchNumber(wxWindow* parent, int value, int min, int max)
   // Room for the longest number
   const int width = wxMax(TextSize(wxString::Format("%d", min)).x,
                           TextSize(wxString::Format("%d", max)).x);
-  m_text->SetMinSize(wxSize(width + h, 8 * h / 5));
+  m_text->SetMinSize(wxSize(width + 4 * h / 5, 5 * h / 4));
   Button* more = new Button(this, 1);
   wxBoxSizer* sizer = new wxBoxSizer(wxHORIZONTAL);
   sizer->Add(less, 0, wxEXPAND);

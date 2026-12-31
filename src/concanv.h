@@ -101,12 +101,15 @@ public:
       // The room it needs with the value below the label, or beside it
       wxSize TwoLineSize() const { return m_twoLines; }
       wxSize OneLineSize() const { return m_oneLine; }
+      // Narrower than that, long values are drawn smaller
+      int LeastWidth() const { return m_leastWidth; }
       void SetOneLine(bool one) { m_bOneLine = one; Refresh(); }
       
 private:
       void CalculateMinSize(void);
 
       wxSize      m_twoLines, m_oneLine;
+      int         m_leastWidth;
       bool        m_bOneLine;
       wxString    m_sample, m_longest;
       wxColour    m_ink;
@@ -136,9 +139,7 @@ class ConsoleButton : public wxWindow
 public:
       ConsoleButton(wxWindow *parent, const wxString &label, std::function<void()> pressed);
 
-      void SetText(const wxString &label);
       void SetInk(const wxColour &ink) { m_ink = ink; Refresh(); }
-      void Activate(bool on) { m_bOn = on; Refresh(); }
       void RefreshFonts();
 
 private:
@@ -148,7 +149,6 @@ private:
       std::function<void()> m_pressed;
       wxFont                m_font;
       wxColour              m_ink;
-      bool                  m_bOn;
       bool                  m_bDown;
 };
 
@@ -191,7 +191,6 @@ public:
       AnnunText         *pTRNG;
       AnnunText         *pTTTG;
       CDI               *pCDI;
-      ConsoleButton     *pDeactivate;
 
       wxFont            *pThisLegFont;
       bool               m_bNeedClear;
@@ -218,12 +217,14 @@ private:
 
       android_dialog::TitleRow *m_titleRow;
       wxWindow          *m_grip;
+      wxPoint            m_position;      // of the window, on the screen
 #endif
 
       wxWindow          *m_fittedParent;  // parent at the last FitPane
       wxWindow          *m_fittedFrame;   // floating frame that FitPane has set up
       wxSize             m_least;         // the items need at least this
       wxSize             m_natural;       // and look best at this size
+      int                m_usualWidth;    // for the values in full
       wxSize             m_fitted;        // client size FitPane gave the frame
       int                m_fittedPage;
       int                m_userWidth;     // chosen by the user, 0: not

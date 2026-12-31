@@ -4,6 +4,7 @@ src/AutopilotRouteUI.cpp
 src/concanv.cpp
 src/android_dialog.cpp
 src/touch_number.cpp
+src/plugin_window.cpp
 src/computation.cpp
 src/georef.c
 src/icons.cpp
@@ -15,6 +16,7 @@ src/georef.c
 src/concanv.h
 src/android_dialog.h
 src/touch_number.h
+src/plugin_window.h
 src/computation.h
 src/AutopilotRouteUI.h
 src/autopilot_route_pi.h

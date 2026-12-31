@@ -172,6 +172,10 @@ private:
   void OnPaint(wxPaintEvent&) {
     wxPaintDC dc(this);
     const wxSize size = GetClientSize();
+    // With ink of its own it is on the black console
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(wxBrush(m_ink.IsOk() ? *wxBLACK : OpenCPNColours().back));
+    dc.DrawRectangle(0, 0, size.x, size.y);
     const int step = wxMax(3, size.y / 4);
     dc.SetPen(wxPen(m_ink.IsOk() ? m_ink : OpenCPNColours().text,
                     wxMax(1, step / 3)));
@@ -245,7 +249,19 @@ Colours OpenCPNColours() {
   Colours c;
   c.back = Named("DILG1", wxColour(212, 208, 200));
   c.field = Named("DILG2", *wxWHITE);
-  c.text = Readable(Named("DILG3", *wxBLACK), c.back);
+  // By day white as on a desktop, and black text: OpenCPN's greys are hard to
+  // read on a phone in the sun
+  if (Luma(c.back) >= 160) {
+    c.back = c.field;
+    c.text = *wxBLACK;
+    c.bar = Mix(c.back, c.text, 0.15);
+  } else {
+    // At dusk and night everything else is darker than the background, so
+    // that the same light text can be read on all of it
+    c.text = Readable(Named("DILG3", *wxBLACK), c.back);
+    c.field = Mix(c.back, *wxBLACK, 0.45);
+    c.bar = Mix(c.back, *wxBLACK, 0.3);
+  }
   return c;
 }
 
@@ -300,7 +316,7 @@ TitleRow::TitleRow(wxWindow* parent, const wxString& caption,
                             wxST_NO_AUTORESIZE);
   m_text->SetFont(font);
   // A long caption must not make the dialog wider
-  m_text->SetMinSize(wxSize(4 * GetCharWidth(), GetCharHeight() * 5 / 4));
+  m_text->SetMinSize(wxSize(2 * GetCharWidth(), GetCharHeight() * 5 / 4));
   m_button = new wxButton(this, wxID_ANY, "X", wxDefaultPosition,
                           wxSize(height, height));
   m_button->SetFont(font);
@@ -333,10 +349,16 @@ TitleRow::TitleRow(wxWindow* parent, const wxString& caption,
   new FingerDrag(this, handler);
 }
 
+int TitleRow::FullWidth() const {
+  int w, h;
+  const wxFont font = m_text->GetFont();
+  m_text->GetTextExtent(m_text->GetLabel(), &w, &h, NULL, NULL, &font);
+  return GetSizer()->GetMinSize().x - m_text->GetMinSize().x + w + GetCharWidth();
+}
+
 void TitleRow::SetColours() {
   const Colours c = OpenCPNColours();
-  const wxColour bar = Mix(c.back, c.text, 0.15);
-  const wxColour text = Readable(c.text, bar);
+  const wxColour bar = c.bar, text = c.text;
   SetBackgroundColour(bar);
   m_text->SetForegroundColour(text);
   SetStyle(this, "background-color: " + Css(bar) + ";");
@@ -488,7 +510,7 @@ int LineHeight() { return wxMax(8, TextSize("0").y); }
 
 wxSize TouchSize(const wxString& text) {
   const int h = LineHeight();
-  return wxSize(TextSize(text).x + 3 * h / 2, h * 8 / 5);
+  return wxSize(TextSize(text).x + h, h * 5 / 4);
 }
 
 int ScrollBarWidth() { return LineHeight() * 6 / 5; }
@@ -558,11 +580,32 @@ wxString ScrollBarCss(const wxColour& back, const wxColour& handle) {
 
 }  // namespace
 
+namespace {
+
+// Qt does not always paint a plain panel in the colour of the style sheet. So
+// that no panel of another colour stays behind the labels and controls.
+void PaintPanels(wxWindow* window) {
+#ifdef __OCPN__ANDROID__
+  for (wxWindow* child : window->GetChildren()) {
+    if (child->IsTopLevel()) continue;
+    QWidget* widget = static_cast<QWidget*>(child->GetHandle());
+    if (widget && wxDynamicCast(child, wxPanel) &&
+        child->GetBackgroundStyle() != wxBG_STYLE_CUSTOM)
+      widget->setAttribute(Qt::WA_StyledBackground, true);
+    PaintPanels(child);
+  }
+#else
+  wxUnusedVar(window);
+#endif
+}
+
+}  // namespace
+
 void StyleControls(wxDialog* dialog) {
   // In proportion to the height of a line of text. No font sizes, so that
   // the controls keep the dialog font.
   const int h = LineHeight();
-  const int box = 2 * (h * 7 / 10);  // check boxes and radio buttons
+  const int box = 2 * (h * 9 / 20);  // check boxes and radio buttons
   const Colours c = OpenCPNColours();
   const wxString back = Css(c.back), field = Css(c.field), text = Css(c.text);
   const wxString handle = Css(Mix(c.back, c.text, 0.4));
@@ -582,8 +625,8 @@ void StyleControls(wxDialog* dialog) {
       << "; color: " << Css(Readable(c.text, c.field)) << "; " << line
       << " selection-background-color: #0078d7;"
       << " selection-color: #ffffff; }"
-      << "QComboBox { min-height: " << h * 8 / 5 << "px; }"
-      << "QComboBox::drop-down { width: " << h * 8 / 5 << "px; }"
+      << "QComboBox { min-height: " << h * 6 / 5 << "px; }"
+      << "QComboBox::drop-down { width: " << h * 6 / 5 << "px; }"
       << "QAbstractItemView::item { min-height: " << h * 8 / 5 << "px; }"
       << "QTabBar::tab { background-color: " << back << "; color: " << text
       << "; " << line << " padding: " << h / 4 << "px " << h / 2
@@ -603,9 +646,10 @@ void StyleControls(wxDialog* dialog) {
       << " qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,"
       << " stop:0 #0078d7, stop:0.55 #0078d7, stop:0.6 " << field
       << ", stop:1 " << field << "); }"
-      << "QAbstractSpinBox { min-height: " << h * 8 / 5 << "px; }"
+      << "QAbstractSpinBox { min-height: " << h * 6 / 5 << "px; }"
       << "QPushButton { padding: " << h / 8 << "px " << h / 2
       << "px; min-height: " << h << "px; }";
+  PaintPanels(dialog);
   SetStyle(dialog, css);
 }
 
@@ -825,12 +869,11 @@ void SetTouchSizes(wxWindow* window) {
       // Every choice in full, and the arrow
       for (unsigned int i = 0; i < choice->GetCount(); i++)
         size.IncTo(TouchSize(choice->GetString(i)));
-      size.IncTo(wxSize(4 * h, h * 8 / 5));
-      size.x += 2 * h;
+      size.x += h;
     } else if (wxDynamicCast(child, wxCheckBox) ||
                wxDynamicCast(child, wxRadioButton)) {
-      // The box or circle is 1.4 lines wide, see StyleControls
-      size = TouchSize(child->GetLabel()) + wxSize(2 * h, 0);
+      // The box or circle is almost a line wide, see StyleControls
+      size = TouchSize(child->GetLabel()) + wxSize(h, 0);
     } else if (wxDynamicCast(child, wxStaticText)) {
       size = wxSize(0, 0);
       wxStringTokenizer lines(child->GetLabel(), "\n");

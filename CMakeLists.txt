@@ -72,7 +72,7 @@ set(LONG_DESCRIPTION "Configurable Autopilot Route following abilities.")
 
 set(VERSION_MAJOR "0")
 set(VERSION_MINOR "4")
-set(VERSION_PATCH "51")
+set(VERSION_PATCH "52")
 set(VERSION_TWEAK "0")
 set(VERSION_DATE  "31/12/2026")#DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
@@ -176,6 +176,7 @@ SET(SRCS
     src/concanv.cpp
     src/android_dialog.cpp
     src/touch_number.cpp
+    src/plugin_window.cpp
     src/computation.cpp
     src/georef.c
     src/icons.cpp
@@ -191,6 +192,7 @@ SET(HDRS
     src/concanv.h
     src/android_dialog.h
     src/touch_number.h
+    src/plugin_window.h
     src/computation.h
 	src/AutopilotRouteUI.h
     src/autopilot_route_pi.h

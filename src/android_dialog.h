@@ -49,6 +49,8 @@ public:
   TitleRow(wxWindow* parent, const wxString& caption, const Frame& frame);
   void SetCaption(const wxString& caption) { m_text->SetLabel(caption); }
   void SetColours();
+  // With all of the caption
+  int FullWidth() const;
 
 private:
   void DragTo(wxPoint pos);
@@ -178,6 +180,7 @@ struct Colours {
   wxColour back;   // of the dialog
   wxColour field;  // of boxes and buttons
   wxColour text;
+  wxColour bar;    // header bar
 };
 Colours OpenCPNColours();
 

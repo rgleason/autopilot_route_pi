@@ -157,17 +157,11 @@ ConsoleCanvas::ConsoleCanvas( wxWindow *frame, autopilot_route_pi &pi )
     pCDI = new CDI( this, -1, wxSIMPLE_BORDER, _T("CDI") );
     m_pitemBoxSizerLeg->Add( pCDI, 1, wxALL | wxEXPAND, 2 );
 
-    // Deactivate button
-    pDeactivate = new ConsoleButton( this, _("Deactivate"),
-                                     [this]() { if( m_bActive ) m_pi.DeactivateRoute(); } );
-    wxBoxSizer *bottom = new wxBoxSizer( wxHORIZONTAL );
-    bottom->Add( pDeactivate, 1, wxEXPAND );
 #ifndef OWN_TITLE_ROW   // that has a menu button
     m_menuButton = new ConsoleButton( this, wxString::FromUTF8( "\xE2\x89\xA1" ),
                                       [this]() { ShowMenu(); } );
-    bottom->Add( m_menuButton, 0, wxEXPAND | wxLEFT, 3 );
+    m_pitemBoxSizerLeg->Add( m_menuButton, 0, wxALL | wxEXPAND, 2 );
 #endif
-    m_pitemBoxSizerLeg->Add( bottom, 0, wxALL | wxEXPAND, 2 );
 #ifdef OWN_TITLE_ROW
     m_pitemBoxSizerLeg->Add( m_grip, 0, wxALIGN_RIGHT );
 #endif
@@ -210,9 +204,8 @@ void ConsoleCanvas::SetColorScheme( PI_ColorScheme cs )
 
     for( Row &row : m_rows )
         row.window->SetColorScheme( cs );
-    for( ConsoleButton *button : { m_menuButton, pDeactivate } )
-        if( button )
-            button->SetInk( InkFor( cs ) );
+    if( m_menuButton )
+        m_menuButton->SetInk( InkFor( cs ) );
     pCDI->SetColorScheme( cs );
 #ifdef OWN_TITLE_ROW
     m_titleRow->SetColours();
@@ -270,21 +263,23 @@ void ConsoleCanvas::OnSettle( wxTimerEvent& event )
 bool ConsoleCanvas::SetRowLayout( int width )
 {
     // The rows of both pages, so that the width is the same for both
-    int one = 0, two = 0;
+    int one = 0, two = 0, least = 10;
     for( Row &row : m_rows )
         if( m_pi.prefs.ActiveRouteLabel( 0, row.key ) || m_pi.prefs.ActiveRouteLabel( 1, row.key ) ) {
             one = wxMax( one, row.window->OneLineSize().x );
             two = wxMax( two, row.window->TwoLineSize().x );
+            least = wxMax( least, row.window->LeastWidth() );
         }
     const int border = 4;       // of the rows in the sizer
     const bool oneLine = one > 0 && width >= one + border;
     for( Row &row : m_rows ) {
         const wxSize size = oneLine ? row.window->OneLineSize() : row.window->TwoLineSize();
-        row.window->SetMinSize( wxSize( wxMax( two, 10 ), size.y ) );
+        row.window->SetMinSize( wxSize( least, size.y ) );
         row.window->SetOneLine( oneLine );
     }
     const bool changed = oneLine != m_bOneLine;
     m_bOneLine = oneLine;
+    m_usualWidth = two + border;
     return changed;
 }
 
@@ -298,13 +293,6 @@ void ConsoleCanvas::ToggleRoadway()
 void ConsoleCanvas::SetActive( bool active )
 {
     m_bActive = active;
-    // As wide as the longer text, or the window changes its width
-    pDeactivate->SetText( active ? _("No route") : _("Deactivate") );
-    wxSize size = pDeactivate->GetMinSize();
-    pDeactivate->SetText( active ? _("Deactivate") : _("No route") );
-    size.IncTo( pDeactivate->GetMinSize() );
-    pDeactivate->SetMinSize( size );
-    pDeactivate->Activate( active );
     if( !active )       // not the last values of a route that has ended
         for( Row &row : m_rows ) {
             row.window->SetAValue( _T("---") );
@@ -357,10 +345,18 @@ void ConsoleCanvas::ShowItems()
         m_userHeight[page][0] = m_userHeight[page][1] = 0;
     }
 
+#ifdef OWN_TITLE_ROW
+    const bool docked = false;
+#else
     wxAuiManager *mgr = GetFrameAuiManager();
     const bool docked = mgr && mgr->GetPane( this ).IsOk() && mgr->GetPane( this ).IsDocked();
+#endif
     SetRowLayout( docked ? GetClientSize().x : m_userWidth );
     m_least = m_natural = m_pitemBoxSizerLeg->CalcMin();
+    m_natural.x = wxMax( m_natural.x, m_usualWidth );
+#ifdef OWN_TITLE_ROW
+    m_natural.x = wxMax( m_natural.x, m_titleRow->FullWidth() );
+#endif
     if( road )
         m_natural.y += CDI::NaturalHeight() - pCDI->GetMinSize().y;
 }
@@ -368,13 +364,18 @@ void ConsoleCanvas::ShowItems()
 // Has the user resized the window since FitPane()? Then keep that size.
 void ConsoleCanvas::RememberSize()
 {
+#ifdef OWN_TITLE_ROW
+    if( !m_fittedFrame )
+        return;
+#else
     wxAuiManager *mgr = GetFrameAuiManager();
     if( !mgr )
         return;
     const wxAuiPaneInfo &pane = mgr->GetPane( this );
     if( !pane.IsOk() || !pane.frame || pane.frame != m_fittedFrame )
         return;
-    const wxSize now = pane.frame->GetClientSize();
+#endif
+    const wxSize now = m_fittedFrame->GetClientSize();
     if( now.x != m_fitted.x )
         m_userWidth = now.x;
     if( now.y != m_fitted.y )
@@ -389,16 +390,30 @@ void ConsoleCanvas::FitPane()
     RememberSize();
     ShowItems();
 
-    wxAuiManager *mgr = GetFrameAuiManager();
-    if( !mgr || !mgr->GetPane( this ).IsOk() )
-        return;
-
     const int height = m_userHeight[page][m_pi.prefs.roadway];
     wxSize size( m_userWidth ? m_userWidth : m_natural.x, height ? height : m_natural.y );
     size.IncTo( m_least );
+
 #ifdef OWN_TITLE_ROW
-    size.DecTo( android_dialog::UsableScreen().GetSize() );
-#endif
+    const wxRect screen = android_dialog::UsableScreen();
+    size.DecTo( screen.GetSize() );
+    wxWindow *frame = GetParent();
+    m_fittedParent = m_fittedFrame = frame;
+    android_dialog::IgnorePan( frame );
+    if( frame->GetClientSize() != size ) {
+        frame->SetSize( size + frame->GetSize() - frame->GetClientSize() );
+        // All of it on the screen, if it has grown
+        m_position.y = wxMin( m_position.y, screen.GetBottom() + 1 - frame->GetSize().y );
+    }
+    frame->Layout();
+    m_fitted = frame->GetClientSize();
+    m_fittedPage = page;
+    m_fittedRoadway = m_pi.prefs.roadway;
+    MoveTo( m_position );
+#else
+    wxAuiManager *mgr = GetFrameAuiManager();
+    if( !mgr || !mgr->GetPane( this ).IsOk() )
+        return;
 
     // Small least sizes here: wxAUI copies them once, and they would then stay
     // the same for the other page. The frame has the right one.
@@ -420,23 +435,15 @@ void ConsoleCanvas::FitPane()
         wxWindow *frame = pane.frame;
         m_fittedFrame = frame;
         const wxSize border = frame->GetSize() - frame->GetClientSize();
-#ifdef OWN_TITLE_ROW
-        // The resize corner sees to the least size
-        android_dialog::IgnorePan( frame );
-        frame->SetMinSize( wxSize( 1, 1 ) );
-#else
         frame->SetMinSize( m_least + border );
-#endif
         if( frame->GetClientSize() != size )
             frame->SetSize( size + border );
         pane.FloatingSize( frame->GetSize() );
         m_fitted = frame->GetClientSize();
         m_fittedPage = page;
         m_fittedRoadway = m_pi.prefs.roadway;
-#ifdef OWN_TITLE_ROW
-        MoveTo( pane.floating_pos );    // back on the screen, if it has grown
-#endif
     }
+#endif
     Layout();
     Refresh();
 }
@@ -448,26 +455,19 @@ void ConsoleCanvas::AddTitleRow()
 {
     using namespace android_dialog;
     Frame frame;
-    frame.rect = [this]() {
-        wxAuiManager *mgr = GetFrameAuiManager();
-        if( mgr && mgr->GetPane( this ).IsOk() && mgr->GetPane( this ).frame )
-            return mgr->GetPane( this ).frame->GetRect();
-        return wxRect( ClientToScreen( wxPoint( 0, 0 ) ), GetSize() );
-    };
+    frame.rect = [this]() { return GetParent()->GetRect(); };
     frame.move = [this]( const wxPoint &pos ) { MoveTo( pos ); };
     frame.resize = [this]( const wxSize &size ) { ResizeTo( size ); };
     frame.close = [this]() { m_pi.HideConsoleCanvas(); };
     frame.menu = [this]() { ShowMenu(); };
     frame.changed = [this]() {
         FitPane();
-        wxAuiManager *mgr = GetFrameAuiManager();
         wxFileConfig *pConf = GetOCPNConfigObject();
-        if( !pConf || !mgr || !mgr->GetPane( this ).IsOk() )
+        if( !pConf )
             return;
-        const wxPoint pos = mgr->GetPane( this ).floating_pos;
         pConf->SetPath( _T( "/Settings/AutopilotRoute" ) );
-        pConf->Write( "TouchPosX", pos.x );
-        pConf->Write( "TouchPosY", pos.y );
+        pConf->Write( "TouchPosX", m_position.x );
+        pConf->Write( "TouchPosY", m_position.y );
     };
 
     IgnorePan( this );
@@ -480,35 +480,26 @@ void ConsoleCanvas::AddTitleRow()
 
 void ConsoleCanvas::MoveTo( const wxPoint &to )
 {
-    wxAuiManager *mgr = GetFrameAuiManager();
-    if( !mgr || !mgr->GetPane( this ).IsOk() )
-        return;
-    wxAuiPaneInfo &pane = mgr->GetPane( this );
     // The header bar stays on the screen
     const wxRect screen = android_dialog::UsableScreen();
-    const wxSize size = pane.frame ? pane.frame->GetSize() : GetSize();
-    wxPoint pos( wxMax( screen.x, wxMin( to.x, screen.GetRight() + 1 - size.x ) ),
-                 wxMax( screen.y, wxMin( to.y, screen.GetBottom() + 1 -
-                                                   m_titleRow->GetMinSize().y ) ) );
-    pane.FloatingPosition( pos ).Float().Dockable( false );
-    if( !pane.frame )
-        mgr->Update();
-    else if( pane.frame->GetPosition() != pos )
-        pane.frame->Move( pos );
+    wxWindow *frame = GetParent();
+    m_position = wxPoint( wxMax( screen.x, wxMin( to.x, screen.GetRight() + 1 -
+                                                            frame->GetSize().x ) ),
+                          wxMax( screen.y, wxMin( to.y, screen.GetBottom() + 1 -
+                                                            m_titleRow->GetMinSize().y ) ) );
+    if( frame->GetPosition() != m_position )
+        frame->Move( m_position );
 }
 
 void ConsoleCanvas::ResizeTo( const wxSize &to )
 {
-    wxAuiManager *mgr = GetFrameAuiManager();
-    if( !mgr || !mgr->GetPane( this ).IsOk() || !mgr->GetPane( this ).frame )
-        return;
-    wxAuiPaneInfo &pane = mgr->GetPane( this );
+    wxWindow *frame = GetParent();
     wxSize size = to;
-    size.IncTo( m_least + pane.frame->GetSize() - pane.frame->GetClientSize() );
-    if( size == pane.frame->GetSize() )
+    size.IncTo( m_least + frame->GetSize() - frame->GetClientSize() );
+    if( size == frame->GetSize() )
         return;
-    pane.FloatingSize( size );
-    pane.frame->SetSize( size );
+    frame->SetSize( size );
+    frame->Layout();
     Layout();
     Refresh();
 }
@@ -630,9 +621,9 @@ void ConsoleCanvas::UpdateRouteData()
     // show if there is more than 10% difference in ranges, etc...        
     if( ( deltarng > .01 ) && ( ( deltarng / rng ) > .10 ) && ( rng < 10.0 ) ) {
         if( nrng < 10.0 )
-            srng.Printf( _T("%5.2f/%5.2f"), toUsrDistance_Plugin( rng ), toUsrDistance_Plugin( nrng ) );
+            srng.Printf( _T("%.2f/%.2f"), toUsrDistance_Plugin( rng ), toUsrDistance_Plugin( nrng ) );
         else
-            srng.Printf( _T("%5.1f/%5.1f"), toUsrDistance_Plugin( rng ), toUsrDistance_Plugin( nrng ) );
+            srng.Printf( _T("%.1f/%.1f"), toUsrDistance_Plugin( rng ), toUsrDistance_Plugin( nrng ) );
     } else {
         if( rng < 10.0 )
             srng.Printf( _T("%6.2f"), toUsrDistance_Plugin( rng ) );
@@ -746,9 +737,8 @@ void ConsoleCanvas::UpdateFonts( void )
 {
     for( Row &row : m_rows )
         row.window->RefreshFonts();
-    for( ConsoleButton *button : { m_menuButton, pDeactivate } )
-        if( button )
-            button->RefreshFonts();
+    if( m_menuButton )
+        m_menuButton->RefreshFonts();
 }
 
 //------------------------------------------------------------------------------
@@ -824,6 +814,11 @@ void AnnunText::CalculateMinSize( void )
         GetTextExtent( m_longest, &wlong, &h, NULL, NULL, &m_valueFont );
 
     const int left = (int)(5 * APR_GetUIScale());
+    // For the longest label and numbers such as 99.99
+    int wn = 0;
+    if (m_valueFont.IsOk())
+        GetTextExtent( "99.99", &wn, &h, NULL, NULL, &m_valueFont );
+    m_leastWidth = left + wxMax( wl, wn ) + 2;
     m_twoLines = wxSize( left + wxMax( wl, wv ) + 2, (int) ( ( hl + hv ) * 1.2 ) );
     m_oneLine = wxSize( left + wl + hl + wxMax( wv, wlong * 3 / 4 ) + 2, (int) ( wxMax( hl, hv ) * 1.2 ) );
 }
@@ -917,7 +912,7 @@ ConsoleButton::ConsoleButton( wxWindow *parent, const wxString &label,
                               std::function<void()> pressed )
     : wxWindow( parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
                 wxNO_BORDER | wxFULL_REPAINT_ON_RESIZE ),
-      m_label( label ), m_pressed( pressed ), m_ink( *wxWHITE ), m_bOn( true ),
+      m_label( label ), m_pressed( pressed ), m_ink( *wxWHITE ),
       m_bDown( false )
 {
     SetBackgroundStyle( wxBG_STYLE_PAINT );
@@ -937,12 +932,6 @@ ConsoleButton::ConsoleButton( wxWindow *parent, const wxString &label,
         Refresh();
     } );
 #endif
-    RefreshFonts();
-}
-
-void ConsoleButton::SetText( const wxString &label )
-{
-    m_label = label;
     RefreshFonts();
 }
 
@@ -972,11 +961,11 @@ void ConsoleButton::OnPaint( wxPaintEvent &event )
         return wxColour( (unsigned char)( m_ink.Red() * p ), (unsigned char)( m_ink.Green() * p ),
                          (unsigned char)( m_ink.Blue() * p ) );
     };
-    dc.SetPen( wxPen( part( m_bOn ? .6 : .3 ) ) );
-    dc.SetBrush( wxBrush( part( !m_bOn ? 0 : m_bDown ? .45 : .2 ) ) );
+    dc.SetPen( wxPen( part( .6 ) ) );
+    dc.SetBrush( wxBrush( part( m_bDown ? .45 : .2 ) ) );
     dc.DrawRoundedRectangle( 0, 0, size.x, size.y, wxMin( size.x, size.y ) / 6.0 );
     dc.SetFont( m_font );
-    dc.SetTextForeground( m_bOn ? m_ink : part( .6 ) );
+    dc.SetTextForeground( m_ink );
     int w, h;
     dc.GetTextExtent( m_label, &w, &h );
     dc.DrawText( m_label, ( size.x - w ) / 2, ( size.y - h ) / 2 );
@@ -1105,9 +1094,13 @@ void CDI::OnPaint( wxPaintEvent& event )
 
 ///        mdc.DrawLine( xc1, yc1, xc2, yc2 );
 
-        mdc.DrawLine( 0, yp, sx, yp );
-        mdc.DrawCircle( xp, yp, (int)(6 * s) );
-        mdc.DrawLine( xp, yp + (int)(5 * s), xp, yp - (int)(5 * s) );
     }
+
+    // The boat, also without a course, or it looks as if something is broken
+    mdc.SetBrush( m_roadBrush );
+    mdc.SetPen( m_roadPen );
+    mdc.DrawLine( 0, yp, sx, yp );
+    mdc.DrawCircle( xp, yp, (int)(6 * s) );
+    mdc.DrawLine( xp, yp + (int)(5 * s), xp, yp - (int)(5 * s) );
 }
 

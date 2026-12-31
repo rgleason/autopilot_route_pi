@@ -69,6 +69,10 @@ PreferencesDialog::PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi)
     wxFont *pFont = OCPNGetFont(_T("Dialog"), 0);
     if (pFont && pFont->IsOk())
         ApplyFontRecursive(this, *pFont);
+    // Wide enough for the number, whatever the font and the screen
+    m_sXTEP->SetMaxSize(wxDefaultSize);
+    m_sXTEP->SetMinSize(wxSize(m_sXTEP->GetTextExtent("10000").x +
+                               3 * m_sXTEP->GetCharHeight(), -1));
 
     FitToScreen();
 #endif
@@ -77,23 +81,20 @@ PreferencesDialog::PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi)
 // Same result as the Cancel button: discard changes and close
 void PreferencesDialog::CloseDialog()
 {
-    if (IsModal())
-        EndModal(wxID_CANCEL);
-    else
-        Hide();
+    Hide();
 }
 
 #ifdef OWN_TITLE_ROW
 void PreferencesDialog::BuildTouchLayout()
 {
     using namespace android_dialog;
-    const int gap = wxMax(2, LineHeight() / 3);
+    const int gap = wxMax(2, LineHeight() / 5);
 
     m_page = new ScrolledPage(this);
     wxPanel *in = m_page->Contents();
 
     // One group below the other, in two columns if the screen is wide enough
-    const bool wide = UsableScreen().width >= 46 * LineHeight();
+    const bool wide = UsableScreen().width >= 38 * LineHeight();
     wxBoxSizer *columns = new wxBoxSizer(wide ? wxHORIZONTAL : wxVERTICAL);
     wxBoxSizer *column[2];
     for (wxBoxSizer *&c : column) {
@@ -127,8 +128,8 @@ void PreferencesDialog::BuildTouchLayout()
         m_fromTouch.push_back([n, from]() { from->SetValue(n->GetValue()); });
         return n;
     };
-    auto check = [&](wxSizer *to, wxCheckBox *from) {
-        wxString label = from->GetLabel();
+    // With its text: a check box does not return that on Android
+    auto check = [&](wxSizer *to, wxCheckBox *from, wxString label) {
         label.Replace("\n", " ");
         wxCheckBox *box = new wxCheckBox(in, wxID_ANY, label);
         m_toTouch.push_back([box, from]() { box->SetValue(from->GetValue()); });
@@ -178,15 +179,15 @@ void PreferencesDialog::BuildTouchLayout()
 
     group(to, _("NMEA Sentences"));
     row(to, "", choice(m_cRate), _("hz"));
-    check(to, m_cbMagnetic);
+    check(to, m_cbMagnetic, _("Magnetic"));
     wxFlexGridSizer *sentences = new wxFlexGridSizer(2, 0, 2 * gap);
     checks(sentences, m_cbNMEASentences);
     to->Add(sentences);
 
     to = column[1];
     group(to, _("Options"));
-    check(to, m_cbConfirmBearingChange);
-    check(to, m_cbInterceptRoute);
+    check(to, m_cbConfirmBearingChange, _("Confirm Bearing Change\nOn Waypoint Arrival"));
+    check(to, m_cbInterceptRoute, _("Intercept Route"));
     row(to, "", choice(m_cComputation), "");
 
     group(to, _("Active Route Windows"));
@@ -278,13 +279,6 @@ bool PreferencesDialog::Show( bool show )
     if(show)
         LoadPreferences();
     return PreferencesDialogBase::Show(show);
-}
-
-// wxQt (Android) does not route ShowModal() through Show(), so load here too
-int PreferencesDialog::ShowModal()
-{
-    LoadPreferences();
-    return PreferencesDialogBase::ShowModal();
 }
 
 void PreferencesDialog::LoadPreferences()
@@ -398,10 +392,6 @@ void PreferencesDialog::OnOk( wxCommandEvent& event )
     for(unsigned int i=0; i<m_cbNMEASentences->GetCount(); i++)
         p.nmea_sentences[m_cbNMEASentences->GetString(i)] = m_cbNMEASentences->IsChecked(i);
 
-    if(IsModal())
-        EndModal(wxID_OK);
-    else {
-        m_pi.ShowConsoleCanvas(); // update fields
-        Hide();
-    }
+    Hide();
+    m_pi.PreferencesChanged();
 }

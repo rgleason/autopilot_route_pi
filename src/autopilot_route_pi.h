@@ -31,6 +31,8 @@
 
 #include <wx/fileconf.h>
 #include <wx/aui/aui.h>
+#include <wx/dialog.h>
+#include <wx/weakref.h>
 
 #include "version.h"
 #include "wxWTranslateCatalog.h"
@@ -128,6 +130,7 @@ public:
     void HideConsoleCanvas();
     bool IsConsoleShown();
     void ShowPreferences();
+    void PreferencesChanged();
     void OnContextMenuItemCallback(int id);
     void OnPaneClose(wxAuiManagerEvent &event);
     void TakeOverRoute();
@@ -239,7 +242,9 @@ private:
     wxDateTime m_declinationTime;
 
     ConsoleCanvas *m_ConsoleCanvas;
-    PreferencesDialog *m_PreferencesDialog;
+    wxDialog *m_consoleWindow = NULL;   // Android: the window it is in
+    // Becomes NULL when its parent, OpenCPN's options, is deleted with it
+    wxWeakRef<wxDialog> m_PreferencesDialog;
 
     PI_ColorScheme m_colorscheme;
 

@@ -38,7 +38,6 @@ public:
     PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi );
 
     bool Show( bool show = true );
-    int ShowModal();
 private:
     void OnMode( wxChoicebookEvent& event );
     void OnInformation( wxCommandEvent& event );

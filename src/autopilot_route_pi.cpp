@@ -42,6 +42,7 @@
 #include "concanv.h"
 
 #include "PreferencesDialog.h"
+#include "plugin_window.h"
 #include "icons.h"
 
 // OpenCPN plugin messages are JSON; jsoncpp works in UTF-8. Convert
@@ -310,10 +311,8 @@ bool autopilot_route_pi::DeInit(void)
     PlugInHandleAutopilotRoute(false);
     EnableOpenCPNConsole(true);
 
-    if (m_PreferencesDialog) {
-        m_PreferencesDialog->Destroy();
-        m_PreferencesDialog = NULL;
-    }
+    DeleteNow(m_PreferencesDialog.get());
+    m_PreferencesDialog = NULL;
 
     if (wxAuiManager *mgr = GetFrameAuiManager())
         mgr->Unbind(wxEVT_AUI_PANE_CLOSE, &autopilot_route_pi::OnPaneClose, this);
@@ -332,6 +331,11 @@ bool autopilot_route_pi::DeInit(void)
     wxFileConfig *pConf = GetOCPNConfigObject();
     pConf->SetPath ( _T( "/Settings/AutopilotRoute" ) );
 
+#ifdef OWN_TITLE_ROW
+    DeleteNow(m_consoleWindow);     // with the console in it
+    m_consoleWindow = NULL;
+    m_ConsoleCanvas = NULL;
+#endif
     if(m_ConsoleCanvas) {
         wxAuiManager *pauimgr = GetFrameAuiManager();
         if (pauimgr) {
@@ -467,15 +471,34 @@ void autopilot_route_pi::SetColorScheme(PI_ColorScheme cs)
 
 void autopilot_route_pi::ShowPreferencesDialog( wxWindow* parent )
 {
-    if( NULL == m_PreferencesDialog )
+    if (!parent)
+        parent = GetOCPNCanvasWindow();
+    if (!parent)
+        return;
+    parent = wxGetTopLevelParent(parent);
+
+    // Not modal: OpenCPN can disable the plugin while the dialog is open
+    if (m_PreferencesDialog && m_PreferencesDialog->GetParent() != parent) {
+        // It would be behind this window: open it again, in front
+        DeleteNow(m_PreferencesDialog.get());
+        m_PreferencesDialog = NULL;
+    }
+    if (!m_PreferencesDialog) {
         m_PreferencesDialog = new PreferencesDialog( parent, *this );
+        if (_img_autopilot_route && _img_autopilot_route->IsOk()) {
+            wxIcon icon;
+            icon.CopyFromBitmap(*_img_autopilot_route);
+            m_PreferencesDialog->SetIcon(icon);
+        }
+    }
+    if (!m_PreferencesDialog->IsShown())
+        m_PreferencesDialog->Show();
+    m_PreferencesDialog->Raise();
+}
 
-    m_PreferencesDialog->ShowModal();
-    
-    delete m_PreferencesDialog;
-    m_PreferencesDialog = NULL;
-
-    // The items to show may have changed
+// The items to show may have changed
+void autopilot_route_pi::PreferencesChanged()
+{
     if (IsConsoleShown())
         m_ConsoleCanvas->ShowWithFreshFonts();
 }
@@ -535,6 +558,9 @@ bool autopilot_route_pi::IsConsoleShown()
 {
     if (!m_ConsoleCanvas)
         return false;
+#ifdef OWN_TITLE_ROW
+    return m_consoleWindow->IsShown();
+#endif
     wxAuiManager *pauimgr = GetFrameAuiManager();
     if (!pauimgr)
         return false;
@@ -544,16 +570,19 @@ bool autopilot_route_pi::IsConsoleShown()
 
 void autopilot_route_pi::HideConsoleCanvas()
 {
+#ifdef OWN_TITLE_ROW
+    if (m_consoleWindow)
+        HideWindow(m_consoleWindow);
+#else
     if (m_ConsoleCanvas && GetFrameAuiManager()) {
         wxAuiPaneInfo &pane = GetFrameAuiManager()->GetPane(m_ConsoleCanvas);
         if (pane.IsOk()) {
-#ifndef __OCPN__ANDROID__
             pane.Float();
-#endif
             pane.Show(false);
             GetFrameAuiManager()->Update();
         }
     }
+#endif
     if (m_leftclick_tool_id != -1)
         SetToolbarItemState(m_leftclick_tool_id, false);
 }
@@ -578,6 +607,39 @@ bool autopilot_route_pi::RenderGLOverlay(wxGLContext *pcontext, PlugIn_ViewPort 
     return true;
 }
 
+#ifdef OWN_TITLE_ROW
+// Android: in a window of its own from the start. As a pane of OpenCPN's
+// wxAuiManager it was moved from the chart to a floating window and back, and
+// a dead console stayed over the toolbar until OpenCPN was closed.
+void autopilot_route_pi::ShowConsoleCanvas()
+{
+    wxWindow *canvas = GetOCPNCanvasWindow();
+    if (!canvas)
+        return;
+    if (!m_ConsoleCanvas) {
+        m_consoleWindow = new wxDialog(wxGetTopLevelParent(canvas), wxID_ANY, _("AP Route"),
+                                       wxDefaultPosition, wxDefaultSize,
+                                       wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
+        m_consoleWindow->SetBackgroundColour(*wxBLACK);
+        m_consoleWindow->SetEscapeId(wxID_NONE);
+        m_consoleWindow->Bind(wxEVT_CLOSE_WINDOW,
+                              [this](wxCloseEvent &) { HideConsoleCanvas(); });
+        m_ConsoleCanvas = new ConsoleCanvas(m_consoleWindow, *this);
+        m_ConsoleCanvas->SetColorScheme(m_colorscheme);
+        m_ConsoleCanvas->SetActive(!m_active_guid.IsEmpty());
+        wxBoxSizer *sizer = new wxBoxSizer(wxVERTICAL);
+        sizer->Add(m_ConsoleCanvas, 1, wxEXPAND);
+        m_consoleWindow->SetSizer(sizer);
+        m_ConsoleCanvas->ShowWithFreshFonts();
+        m_ConsoleCanvas->PlaceFirst();
+    }
+    if (!m_consoleWindow->IsShown())
+        m_consoleWindow->Show();
+    m_ConsoleCanvas->ShowWithFreshFonts();
+    if (m_leftclick_tool_id != -1)
+        SetToolbarItemState(m_leftclick_tool_id, true);
+}
+#else
 void autopilot_route_pi::ShowConsoleCanvas()
 {
     wxAuiManager *pauimgr = GetFrameAuiManager();
@@ -615,18 +677,10 @@ void autopilot_route_pi::ShowConsoleCanvas()
             FloatingPosition(pos).
             Gripper(false);
         p.Float();
-#ifdef OWN_TITLE_ROW
-        // Android: not dockable, like OpenCPN's dashboard_pi. The console is a
-        // child of the chart canvas, so a docked pane would land on the toolbar.
-        p.Dockable(false);
-#endif
         pauimgr->AddPane(m_ConsoleCanvas, p);
         pauimgr->Update();
         m_ConsoleCanvas->Show();
         m_ConsoleCanvas->ShowWithFreshFonts();
-#ifdef OWN_TITLE_ROW
-        m_ConsoleCanvas->PlaceFirst();
-#endif
     }
 
     wxAuiPaneInfo &pane = pauimgr->GetPane(m_ConsoleCanvas);
@@ -637,19 +691,11 @@ void autopilot_route_pi::ShowConsoleCanvas()
     if (m_leftclick_tool_id != -1)
         SetToolbarItemState(m_leftclick_tool_id, true);
 }
+#endif
 
 void autopilot_route_pi::ShowPreferences()
 {
-    if( !m_PreferencesDialog ) {
-        m_PreferencesDialog = new PreferencesDialog( GetOCPNCanvasWindow(), *this );
-        if (_img_autopilot_route && _img_autopilot_route->IsOk()) {
-            wxIcon icon;
-            icon.CopyFromBitmap(*_img_autopilot_route);
-            m_PreferencesDialog->SetIcon(icon);
-        }
-    }
-
-    m_PreferencesDialog->Show();
+    ShowPreferencesDialog(GetOCPNCanvasWindow());
 }
 
 double autopilot_route_pi::Declination()
