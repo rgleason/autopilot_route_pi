@@ -52,10 +52,14 @@ PreferencesDialog::PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi)
     while (m_cbActiveRouteItems1->GetCount() > routeItems[1].size())
         m_cbActiveRouteItems1->Delete(m_cbActiveRouteItems1->GetCount() - 1);
 
+    m_sdbSizer1OK->SetLabel(_("Save"));
+    // The X does the same as Cancel
+    Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent &) { CloseDialog(); });
+
 #ifdef OWN_TITLE_ROW
     BuildTouchLayout();
 #else
-    // Information below OK and Cancel
+    // Information below Save and Cancel
     if (wxFlexGridSizer *buttons =
             wxDynamicCast(m_button4->GetContainingSizer(), wxFlexGridSizer)) {
         buttons->Detach(m_button4);
@@ -99,7 +103,9 @@ void PreferencesDialog::BuildTouchLayout()
     wxBoxSizer *column[2];
     for (wxBoxSizer *&c : column) {
         c = new wxBoxSizer(wxVERTICAL);
-        columns->Add(c, wide ? 1 : 0, wxEXPAND | wxALL, gap);
+        columns->Add(c, 0, wxEXPAND | wxALL, gap);
+        if (wide && c == column[0])
+            columns->AddSpacer(LineHeight());
     }
     in->SetSizer(columns);
 
@@ -130,8 +136,8 @@ void PreferencesDialog::BuildTouchLayout()
     };
     // With its text: a check box does not return that on Android
     auto check = [&](wxSizer *to, wxCheckBox *from, wxString label) {
-        label.Replace("\n", " ");
         wxCheckBox *box = new wxCheckBox(in, wxID_ANY, label);
+        box->SetName(label);    // see SetUpDialog()
         m_toTouch.push_back([box, from]() { box->SetValue(from->GetValue()); });
         m_fromTouch.push_back([box, from]() { from->SetValue(box->GetValue()); });
         to->Add(box, 0, wxBOTTOM, gap);
@@ -139,6 +145,7 @@ void PreferencesDialog::BuildTouchLayout()
     auto checks = [&](wxSizer *to, wxCheckListBox *from) {
         for (unsigned int i = 0; i < from->GetCount(); i++) {
             wxCheckBox *box = new wxCheckBox(in, wxID_ANY, from->GetString(i));
+            box->SetName(from->GetString(i));
             m_toTouch.push_back([box, from, i]() { box->SetValue(from->IsChecked(i)); });
             m_fromTouch.push_back([box, from, i]() { from->Check(i, box->GetValue()); });
             to->Add(box, 0, wxBOTTOM | wxRIGHT, gap);
@@ -184,11 +191,44 @@ void PreferencesDialog::BuildTouchLayout()
     checks(sentences, m_cbNMEASentences);
     to->Add(sentences);
 
+    // "GUID" and "Generate" of the desktop's dialog have no function
+    group(to, _("Boundary"));
+    wxTextCtrl *guid = new wxTextCtrl(in, wxID_ANY);
+    m_toTouch.push_back([this, guid]() { guid->ChangeValue(m_tBoundary->GetValue()); });
+    m_fromTouch.push_back([this, guid]() { m_tBoundary->SetValue(guid->GetValue()); });
+    row(to, _("GUID"), guid, "");
+    row(to, _("Width"), number(m_sBoundaryWidth), _("M"));
+
     to = column[1];
     group(to, _("Options"));
     check(to, m_cbConfirmBearingChange, _("Confirm Bearing Change\nOn Waypoint Arrival"));
     check(to, m_cbInterceptRoute, _("Intercept Route"));
-    row(to, "", choice(m_cComputation), "");
+    // What is in brackets goes below the list, which has one line only
+    wxChoice *computation = choice(m_cComputation);
+    std::vector<wxString> details;
+    wxString longest;
+    for (unsigned int i = 0; i < computation->GetCount(); i++) {
+        wxString detail;
+        const wxString name = computation->GetString(i).BeforeFirst('(', &detail).Trim();
+        if (!name.IsEmpty() && !detail.IsEmpty()) {
+            computation->SetString(i, name);
+            detail = "(" + detail;
+        } else
+            detail.Clear();
+        details.push_back(detail);
+        if (detail.length() > longest.length())
+            longest = detail;
+    }
+    row(to, "", computation, "");
+    wxStaticText *detail = new wxStaticText(in, wxID_ANY, longest, wxDefaultPosition,
+                                            wxDefaultSize, wxST_NO_AUTORESIZE);
+    to->Add(detail, 0, wxBOTTOM, gap);
+    auto showDetail = [computation, detail, details]() {
+        const int i = computation->GetSelection();
+        detail->SetLabel(i >= 0 && i < (int)details.size() ? details[i] : wxString());
+    };
+    m_toTouch.push_back(showDetail);
+    computation->Bind(wxEVT_CHOICE, [showDetail](wxCommandEvent &) { showDetail(); });
 
     group(to, _("Active Route Windows"));
     wxBoxSizer *lists = new wxBoxSizer(wxHORIZONTAL);
@@ -200,22 +240,9 @@ void PreferencesDialog::BuildTouchLayout()
     }
     to->Add(lists);
 
-    // "GUID" and "Generate" of the desktop's dialog have no function
-    group(to, _("Boundary"));
-    wxTextCtrl *guid = new wxTextCtrl(in, wxID_ANY);
-    m_toTouch.push_back([this, guid]() { guid->ChangeValue(m_tBoundary->GetValue()); });
-    m_fromTouch.push_back([this, guid]() { m_tBoundary->SetValue(guid->GetValue()); });
-    row(to, _("GUID"), guid, "");
-    row(to, _("Width"), number(m_sBoundaryWidth), _("M"));
-
-    // OK and Cancel, and Information below them, on the line of the resize corner
-    m_sdbSizer1->Detach(m_sdbSizer1OK);
-    m_sdbSizer1->Detach(m_sdbSizer1Cancel);
+    // Save and Cancel are in the header bar. Information is at the bottom right,
+    // on the line of the resize corner.
     m_button4->GetContainingSizer()->Detach(m_button4);
-    wxBoxSizer *buttons = new wxBoxSizer(wxHORIZONTAL);
-    buttons->AddStretchSpacer(1);
-    buttons->Add(m_sdbSizer1OK, 0, wxALL, gap);
-    buttons->Add(m_sdbSizer1Cancel, 0, wxALL, gap);
     wxStdDialogButtonSizer *last = new wxStdDialogButtonSizer();
     last->Add(m_button4);
 
@@ -225,11 +252,12 @@ void PreferencesDialog::BuildTouchLayout()
     outer->Add(generated);
     outer->Hide(generated, true);
     outer->Add(m_page, 1, wxEXPAND);
-    outer->Add(buttons, 0, wxEXPAND);
     outer->Add(last, 0, wxEXPAND);
     SetSizer(outer);
     // With all rows shown, so that there is room for those of every mode
-    SetUpDialog(this, std::vector<ScrolledPage *>(1, m_page));
+    SetUpDialog(this, { m_page },
+                { { _("Save"), [this]() { wxCommandEvent e; OnOk(e); } },
+                  { _("Cancel"), [this]() { CloseDialog(); } } });
 }
 
 void PreferencesDialog::ShowRowsOfMode()
@@ -278,6 +306,12 @@ bool PreferencesDialog::Show( bool show )
 {
     if(show)
         LoadPreferences();
+#ifdef OWN_TITLE_ROW
+    if (show && !m_grown) {
+        m_grown = true;
+        CallAfter([this]() { android_dialog::GrowToContents(this, m_page); });
+    }
+#endif
     return PreferencesDialogBase::Show(show);
 }
 

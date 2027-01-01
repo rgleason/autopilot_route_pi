@@ -818,7 +818,8 @@ void AnnunText::CalculateMinSize( void )
     int wn = 0;
     if (m_valueFont.IsOk())
         GetTextExtent( "99.99", &wn, &h, NULL, NULL, &m_valueFont );
-    m_leastWidth = left + wxMax( wl, wn ) + 2;
+    // In smaller letters, see OnPaint()
+    m_leastWidth = left + wxMax( wl, wn ) * 3 / 5 + 2;
     m_twoLines = wxSize( left + wxMax( wl, wv ) + 2, (int) ( ( hl + hv ) * 1.2 ) );
     m_oneLine = wxSize( left + wl + hl + wxMax( wv, wlong * 3 / 4 ) + 2, (int) ( wxMax( hl, hv ) * 1.2 ) );
 }
@@ -890,6 +891,12 @@ void AnnunText::OnPaint( wxPaintEvent& event )
     int w, h, hl;
     const int left = (int)(5 * APR_GetUIScale());
     dc.GetTextExtent( m_label, &w, &hl );
+    if( w > sx - 2 - left && sx - 2 - left > 0 ) {
+        wxFont smaller = m_labelFont;
+        smaller.SetPointSize( wxMax( 5, m_labelFont.GetPointSize() * ( sx - 2 - left ) / w ) );
+        dc.SetFont( smaller );
+        dc.GetTextExtent( m_label, &w, &hl );
+    }
     const int room = sx - 2 - ( m_bOneLine ? left + w + hl / 2 : left );
     dc.DrawText( m_label, left, m_bOneLine ? ( sy - hl ) / 2 : 2 );
 
@@ -899,7 +906,7 @@ void AnnunText::OnPaint( wxPaintEvent& event )
     dc.GetTextExtent( value, &w, &h );
     if( w > room && room > 0 ) {
         wxFont smaller = m_valueFont;
-        smaller.SetPointSize( wxMax( 6, m_valueFont.GetPointSize() * room / w ) );
+        smaller.SetPointSize( wxMax( 5, m_valueFont.GetPointSize() * room / w ) );
         dc.SetFont( smaller );
         dc.GetTextExtent( value, &w, &h );
     }

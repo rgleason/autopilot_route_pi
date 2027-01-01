@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: opencpn\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 17:59-0500\n"
+"POT-Creation-Date: 2026-12-31 19:05-0500\n"
 "PO-Revision-Date: 2023-11-09 21:22\n"
 "Last-Translator: \n"
 "Language-Team: Spanish\n"
@@ -17,15 +17,15 @@ msgstr ""
 "X-Crowdin-File: /plugins/autopilot_route_pi/po/autopilot_route_pi.pot\n"
 "X-Crowdin-File-ID: 440\n"
 
-#: src/AutopilotRouteUI.cpp:31 src/PreferencesDialog.cpp:166
+#: src/AutopilotRouteUI.cpp:31 src/PreferencesDialog.cpp:173
 msgid "Mode"
 msgstr "Modo"
 
-#: src/AutopilotRouteUI.cpp:47 src/PreferencesDialog.cpp:173
+#: src/AutopilotRouteUI.cpp:47 src/PreferencesDialog.cpp:180
 msgid "XTE Multiplier"
 msgstr "Multiplicador XTE"
 
-#: src/AutopilotRouteUI.cpp:57 src/PreferencesDialog.cpp:173
+#: src/AutopilotRouteUI.cpp:57 src/PreferencesDialog.cpp:180
 msgid "%"
 msgstr "%"
 
@@ -37,11 +37,11 @@ msgstr "XTE Estándar"
 msgid "Waypoint Bearing"
 msgstr "Demora a Punto de Ruta"
 
-#: src/AutopilotRouteUI.cpp:93 src/PreferencesDialog.cpp:176
+#: src/AutopilotRouteUI.cpp:93 src/PreferencesDialog.cpp:183
 msgid "Meters"
 msgstr "Metros"
 
-#: src/AutopilotRouteUI.cpp:97 src/PreferencesDialog.cpp:177
+#: src/AutopilotRouteUI.cpp:97 src/PreferencesDialog.cpp:184
 msgid "Max Error Angle"
 msgstr ""
 
@@ -49,7 +49,7 @@ msgstr ""
 msgid "By Distance"
 msgstr "Por Distancia"
 
-#: src/AutopilotRouteUI.cpp:118 src/PreferencesDialog.cpp:178
+#: src/AutopilotRouteUI.cpp:118 src/PreferencesDialog.cpp:185
 msgid "Seconds"
 msgstr "Segundos"
 
@@ -61,7 +61,7 @@ msgstr "Por Tiempo"
 msgid "Route Position Bearing"
 msgstr "Demora por posición de Ruta"
 
-#: src/AutopilotRouteUI.cpp:143 src/PreferencesDialog.cpp:180
+#: src/AutopilotRouteUI.cpp:143 src/PreferencesDialog.cpp:187
 msgid "NMEA Sentences"
 msgstr "Sentencias NMEA"
 
@@ -81,11 +81,11 @@ msgstr "2"
 msgid "5"
 msgstr "5"
 
-#: src/AutopilotRouteUI.cpp:167 src/PreferencesDialog.cpp:181
+#: src/AutopilotRouteUI.cpp:167 src/PreferencesDialog.cpp:188
 msgid "hz"
 msgstr "hz"
 
-#: src/AutopilotRouteUI.cpp:174 src/PreferencesDialog.cpp:182
+#: src/AutopilotRouteUI.cpp:174 src/PreferencesDialog.cpp:189
 msgid "Magnetic"
 msgstr "Magnética"
 
@@ -106,11 +106,11 @@ msgstr "RMC"
 msgid "XTE"
 msgstr "XTE"
 
-#: src/AutopilotRouteUI.cpp:192 src/PreferencesDialog.cpp:204
+#: src/AutopilotRouteUI.cpp:192 src/PreferencesDialog.cpp:195
 msgid "Boundary"
 msgstr "Límite"
 
-#: src/AutopilotRouteUI.cpp:200 src/PreferencesDialog.cpp:208
+#: src/AutopilotRouteUI.cpp:200 src/PreferencesDialog.cpp:199
 msgid "GUID"
 msgstr "GUID"
 
@@ -118,19 +118,19 @@ msgstr "GUID"
 msgid "Generate"
 msgstr "Generar"
 
-#: src/AutopilotRouteUI.cpp:217 src/PreferencesDialog.cpp:209
+#: src/AutopilotRouteUI.cpp:217 src/PreferencesDialog.cpp:200
 msgid "Width"
 msgstr "Anchura"
 
-#: src/AutopilotRouteUI.cpp:224 src/PreferencesDialog.cpp:209
+#: src/AutopilotRouteUI.cpp:224 src/PreferencesDialog.cpp:200
 msgid "M"
 msgstr "M"
 
-#: src/AutopilotRouteUI.cpp:244 src/PreferencesDialog.cpp:188
+#: src/AutopilotRouteUI.cpp:244 src/PreferencesDialog.cpp:203
 msgid "Options"
 msgstr "Opciones"
 
-#: src/AutopilotRouteUI.cpp:251 src/PreferencesDialog.cpp:189
+#: src/AutopilotRouteUI.cpp:251 src/PreferencesDialog.cpp:204
 msgid ""
 "Confirm Bearing Change\n"
 "On Waypoint Arrival"
@@ -138,7 +138,7 @@ msgstr ""
 "Confirmar cambio Demora\n"
 "al llegar al punto de ruta"
 
-#: src/AutopilotRouteUI.cpp:254 src/PreferencesDialog.cpp:190
+#: src/AutopilotRouteUI.cpp:254 src/PreferencesDialog.cpp:205
 msgid "Intercept Route"
 msgstr ""
 
@@ -150,7 +150,7 @@ msgstr "Círculo Máximo (Distancia mas corta)"
 msgid "Mercator (Constant Bearings)"
 msgstr "Loxodrómica (Rumbo constante)"
 
-#: src/AutopilotRouteUI.cpp:270 src/PreferencesDialog.cpp:193
+#: src/AutopilotRouteUI.cpp:270 src/PreferencesDialog.cpp:233
 msgid "Active Route Windows"
 msgstr "Activar Ventana de Ruta"
 
@@ -198,19 +198,27 @@ msgstr "Información"
 msgid "Autopilot Route Preferences"
 msgstr "Preferencias Autopilot Route"
 
-#: src/android_dialog.cpp:824
+#: src/PreferencesDialog.cpp:55 src/PreferencesDialog.cpp:259
+msgid "Save"
+msgstr "Guardar"
+
+#: src/PreferencesDialog.cpp:260
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/android_dialog.cpp:852
 msgid "Normal"
 msgstr ""
 
-#: src/android_dialog.cpp:825
+#: src/android_dialog.cpp:853
 msgid "Bold"
 msgstr ""
 
-#: src/android_dialog.cpp:826
+#: src/android_dialog.cpp:854
 msgid "Italic"
 msgstr ""
 
-#: src/android_dialog.cpp:827
+#: src/android_dialog.cpp:855
 msgid "Bold italic"
 msgstr ""
 

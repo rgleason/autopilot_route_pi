@@ -316,14 +316,16 @@ TitleRow::TitleRow(wxWindow* parent, const wxString& caption,
                             wxST_NO_AUTORESIZE);
   m_text->SetFont(font);
   // A long caption must not make the dialog wider
-  m_text->SetMinSize(wxSize(2 * GetCharWidth(), GetCharHeight() * 5 / 4));
+  m_text->SetMinSize(wxSize(m_frame.menu ? 1 : 2 * GetCharWidth(),
+                            GetCharHeight() * 5 / 4));
   m_button = new wxButton(this, wxID_ANY, "X", wxDefaultPosition,
                           wxSize(height, height));
   m_button->SetFont(font);
   m_button->SetMinSize(wxSize(height, height));
 
   wxBoxSizer* sizer = new wxBoxSizer(wxHORIZONTAL);
-  sizer->Add(m_text, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, GetCharWidth());
+  sizer->Add(m_text, 1, wxALIGN_CENTER_VERTICAL | wxLEFT,
+             m_frame.menu ? GetCharWidth() / 2 : GetCharWidth());
   if (m_frame.menu) {
     m_menu = new wxButton(this, wxID_ANY, wxString::FromUTF8("\xE2\x89\xA1"),
                           wxDefaultPosition, wxSize(height, height));
@@ -349,6 +351,23 @@ TitleRow::TitleRow(wxWindow* parent, const wxString& caption,
   new FingerDrag(this, handler);
 }
 
+void TitleRow::AddAction(const wxString& label, std::function<void()> tapped) {
+  const wxSize x = m_button->GetMinSize();
+  wxButton* button = new wxButton(this, wxID_ANY, label);
+  button->SetFont(m_button->GetFont());
+  int w, h;
+  const wxFont font = m_button->GetFont();
+  button->GetTextExtent(label, &w, &h, NULL, NULL, &font);
+  w = wxMax(w, TextSize(label).x * 11 / 10);    // bold
+  button->SetMinSize(wxSize(w + x.x * 2 / 3, x.y));
+  OnTap(button, [this, tapped]() { CallAfter([tapped]() { tapped(); }); });
+  m_actions.push_back(button);
+  // In front of the X
+  GetSizer()->Insert(GetSizer()->GetItemCount() - 1, button, 0,
+                     wxALIGN_CENTER_VERTICAL | wxRIGHT, GetCharWidth());
+  SetColours();
+}
+
 int TitleRow::FullWidth() const {
   int w, h;
   const wxFont font = m_text->GetFont();
@@ -372,6 +391,7 @@ void TitleRow::SetColours() {
                Css(Mix(bar, text, 0.25)) + "; }";
   SetStyle(m_button, button);
   if (m_menu) SetStyle(m_menu, button);
+  for (wxButton* action : m_actions) SetStyle(action, button);
   Refresh();
 }
 
@@ -407,10 +427,12 @@ TitleRow* AddTitleRow(wxDialog* dialog, std::function<void()> changed) {
   frame.rect = [dialog]() { return dialog->GetRect(); };
   frame.move = [dialog](const wxPoint& pos) { dialog->Move(pos); };
   wxBoxSizer* bottom = new wxBoxSizer(wxHORIZONTAL);
-  frame.resize = [dialog, bottom](wxSize size) {
+  auto bar = std::make_shared<TitleRow*>(nullptr);
+  frame.resize = [dialog, bottom, bar](wxSize size) {
     // Never so narrow that a button is cut off
     size.IncTo(dialog->ClientToWindowSize(
-        wxSize(bottom->CalcMin().x, 8 * LineHeight())));
+        wxSize(wxMax(bottom->CalcMin().x, (*bar)->GetSizer()->CalcMin().x),
+               8 * LineHeight())));
     dialog->SetSize(size);
     dialog->Layout();
   };
@@ -423,6 +445,7 @@ TitleRow* AddTitleRow(wxDialog* dialog, std::function<void()> changed) {
   frame.changed = changed;
 
   TitleRow* row = new TitleRow(dialog, dialog->GetTitle(), frame);
+  *bar = row;
   wxSizer* contents = dialog->GetSizer();
   dialog->SetSizer(NULL, false);
   wxBoxSizer* outer = new wxBoxSizer(wxVERTICAL);
@@ -430,7 +453,7 @@ TitleRow* AddTitleRow(wxDialog* dialog, std::function<void()> changed) {
   outer->Add(contents, 1, wxEXPAND);
 
   // The buttons share a low line with the resize corner: OK and Cancel at the
-  // right, others at the left
+  // right, others at the left, or at the right if there is no OK or Cancel
   const size_t count = contents->GetItemCount();
   wxSizerItem* last = count ? contents->GetItem(count - 1) : NULL;
   wxSizer* buttons =
@@ -442,12 +465,14 @@ TitleRow* AddTitleRow(wxDialog* dialog, std::function<void()> changed) {
       if (button && button->GetId() != wxID_OK && button->GetId() != wxID_CANCEL)
         others.push_back(button);
     }
+    if (others.size() == buttons->GetItemCount()) bottom->AddStretchSpacer(1);
     for (wxWindow* button : others) {
       buttons->Detach(button);
       bottom->Add(button, 0, wxALIGN_CENTER_VERTICAL | wxALL, 2);
     }
   }
-  bottom->AddStretchSpacer(1);
+  if (bottom->IsEmpty() || !bottom->GetItem((size_t)0)->IsSpacer())
+    bottom->AddStretchSpacer(1);
   if (buttons) {
     // Without their own sizer, which can give them less room than they need
     for (int id : {wxID_OK, wxID_CANCEL}) {
@@ -481,7 +506,7 @@ wxColour InstrumentInk() {
 
 int DialogFontSize() {
   const wxFont* font = GetOCPNScaledFont_PlugIn("Dialog", 0);
-  return font && font->IsOk() ? wxMax(1, font->GetPointSize()) : 10;
+  return font && font->IsOk() ? wxMax(6, font->GetPointSize() * 7 / 8) : 9;
 }
 
 void SetTextSize(wxWindow* window, int points) {
@@ -498,11 +523,14 @@ void SetTextSize(wxWindow* window, int points) {
 }
 
 wxSize TextSize(const wxString& text) {
-  const wxFont* font = GetOCPNScaledFont_PlugIn("Dialog", 0);
+  const wxFont* base = GetOCPNScaledFont_PlugIn("Dialog", 0);
   wxWindow* canvas = GetOCPNCanvasWindow();
   int width = 8 * text.length(), height = 16;
-  if (font && font->IsOk() && canvas)
-    canvas->GetTextExtent(text, &width, &height, NULL, NULL, font);
+  if (base && base->IsOk() && canvas) {
+    wxFont font = *base;
+    font.SetPointSize(DialogFontSize());
+    canvas->GetTextExtent(text, &width, &height, NULL, NULL, &font);
+  }
   return wxSize(width, height);
 }
 
@@ -873,7 +901,13 @@ void SetTouchSizes(wxWindow* window) {
     } else if (wxDynamicCast(child, wxCheckBox) ||
                wxDynamicCast(child, wxRadioButton)) {
       // The box or circle is almost a line wide, see StyleControls
-      size = TouchSize(child->GetLabel()) + wxSize(h, 0);
+      wxString label = child->GetLabel();
+      if (label.IsEmpty()) label = child->GetName();
+      size = wxSize(0, h / 4);
+      wxStringTokenizer lines(label, "\n");
+      while (lines.HasMoreTokens())
+        size = wxSize(wxMax(size.x, TouchSize(lines.GetNextToken()).x + h),
+                      size.y + h);
     } else if (wxDynamicCast(child, wxStaticText)) {
       size = wxSize(0, 0);
       wxStringTokenizer lines(child->GetLabel(), "\n");
@@ -909,8 +943,10 @@ void DragLabels(ScrolledPage* page, wxWindow* window) {
 
 }  // namespace
 
-void SetUpDialog(wxDialog* dialog, const std::vector<ScrolledPage*>& pages) {
-  AddTitleRow(dialog);
+void SetUpDialog(wxDialog* dialog, const std::vector<ScrolledPage*>& pages,
+                 const std::vector<Action>& actions) {
+  TitleRow* row = AddTitleRow(dialog);
+  for (const Action& action : actions) row->AddAction(action.label, action.tapped);
   SetTextSize(dialog, DialogFontSize());
   StyleControls(dialog);
   SetTouchSizes(dialog);
@@ -922,7 +958,9 @@ void SetUpDialog(wxDialog* dialog, const std::vector<ScrolledPage*>& pages) {
     DragLabels(page, page->Contents());
   }
   ForgetBestSizes(dialog);
-  wxSize size = dialog->ClientToWindowSize(dialog->GetSizer()->GetMinSize());
+  wxSize least = dialog->GetSizer()->GetMinSize();
+  least.x = wxMax(least.x, row->FullWidth());
+  wxSize size = dialog->ClientToWindowSize(least);
   // From here on the pages may be smaller than their contents
   for (ScrolledPage* page : pages) {
     page->SetMinSize(wxSize(1, 1));
@@ -937,6 +975,22 @@ void SetUpDialog(wxDialog* dialog, const std::vector<ScrolledPage*>& pages) {
                        screen.y + (screen.height - size.y) / 2, size.x, size.y));
   dialog->Layout();
   for (ScrolledPage* page : pages) page->FitContents();
+}
+
+void GrowToContents(wxDialog* dialog, ScrolledPage* page) {
+  SetTouchSizes(page->Contents());
+  const wxSize room = page->GetClientSize();
+  wxSize more = page->Contents()->GetSizer()->CalcMin() - room;
+  more.IncTo(wxSize(0, 0));
+  if (more != wxSize(0, 0)) {
+    const wxRect screen = UsableScreen(), now = dialog->GetRect();
+    wxSize size = now.GetSize() + more;
+    size.DecTo(wxSize(screen.width * 95 / 100, screen.height * 95 / 100));
+    size.IncTo(now.GetSize());
+    // Around the same middle
+    PlaceOnScreen(dialog, wxRect(now.GetPosition() - (size - now.GetSize()) / 2, size));
+  }
+  page->FitContents();
 }
 
 }  // namespace android_dialog

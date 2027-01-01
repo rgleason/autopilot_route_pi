@@ -52,6 +52,7 @@ private:
     // still hold the values, so that loading and saving is the same.
     void BuildTouchLayout();
     void ShowRowsOfMode();
+    bool m_grown = false;
 
     android_dialog::ScrolledPage *m_page = nullptr;
     std::vector<std::function<void()>> m_toTouch, m_fromTouch;

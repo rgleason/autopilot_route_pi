@@ -51,6 +51,8 @@ public:
   void SetColours();
   // With all of the caption
   int FullWidth() const;
+  // A button with this text, left of the X
+  void AddAction(const wxString& label, std::function<void()> tapped);
 
 private:
   void DragTo(wxPoint pos);
@@ -59,6 +61,7 @@ private:
   wxStaticText* m_text;
   wxButton* m_button;
   wxButton* m_menu;
+  std::vector<wxButton*> m_actions;
   wxPoint m_start;
 };
 
@@ -81,7 +84,8 @@ void ReleaseTouch();
 TitleRow* AddTitleRow(wxDialog* dialog,
                       std::function<void()> changed = std::function<void()>());
 
-// Point size of OpenCPN's dialog font.
+// Point size for dialogs: a little less than that of OpenCPN's dialog font,
+// which is large on a tablet.
 int DialogFontSize();
 
 // Gives the window and its controls OpenCPN's dialog font at this size, but
@@ -139,10 +143,22 @@ private:
   wxChoice* m_style;
 };
 
+// A button in the header bar
+struct Action {
+  wxString label;
+  std::function<void()> tapped;
+};
+
 // Call at the end of a dialog's constructor: header bar, resize corner, text,
 // controls and colours, as large as the contents need and the screen allows.
+// A check box does not return its text on Android: give it as its name too.
 void SetUpDialog(wxDialog* dialog, const std::vector<ScrolledPage*>& pages =
-                                       std::vector<ScrolledPage*>());
+                                       std::vector<ScrolledPage*>(),
+                 const std::vector<Action>& actions = std::vector<Action>());
+
+// Makes the dialog larger, if the page needs to scroll and the screen has room.
+// Call when it is shown: only then do Android's controls know their real size.
+void GrowToContents(wxDialog* dialog, ScrolledPage* page);
 
 // The face of OpenCPN's dialog font. A font without a face gets an empty name
 // on Android, and then Qt takes one that can be very thin.
